@@ -70,12 +70,17 @@ def start_http_server( argv, env, timeout=120 ):
             if "url" in found and "token" in found:
                 ready.set()
 
+        # stderr closed: the process exited, so stop waiting for a URL that will not come.
+        ready.set()
+
     threading.Thread( target=read_stderr, daemon=True ).start()
     threading.Thread( target=lambda: [ None for _ in proc.stdout ], daemon=True ).start()
 
-    if not ready.wait( timeout ):
+    if not ready.wait( timeout ) or "url" not in found or "token" not in found:
         proc.kill()
-        raise AssertionError( "server did not print its URL and token:\n" + "\n".join( lines ) )
+        exit_code = proc.wait()
+        raise AssertionError( f"server did not print its URL and token (exit code {exit_code}):\n"
+                              + "\n".join( lines ) )
 
     return proc, found["url"], found["token"]
 
