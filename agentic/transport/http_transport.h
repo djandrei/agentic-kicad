@@ -27,6 +27,7 @@
 #include <string>
 
 #include <agentic/protocol/mcp_server.h>
+#include <agentic/transport/token_store.h>
 
 namespace AGENTIC
 {
@@ -35,7 +36,8 @@ struct HTTP_OPTIONS
 {
     std::string    bindAddress = "127.0.0.1"; ///< Must be a loopback address.
     unsigned short port = 0;                  ///< 0 picks a free port; see HTTP_TRANSPORT::Port().
-    std::string    token;                     ///< Empty disables authentication (tests only).
+    std::string    token;                     ///< First token, named "startup"; empty disables
+                                              ///< authentication (tests only).
     std::string    path = "/mcp";
 };
 
@@ -54,7 +56,8 @@ std::string GenerateToken( size_t aBytes = 16 );
  * with one JSON body.
  *
  * Binds to loopback only, rejects foreign Origin headers (DNS rebinding) and requires
- * "Authorization: Bearer <token>".  Each connection is served on its own thread, so a
+ * "Authorization: Bearer <token>" with a token of Tokens().  When authentication is enabled
+ * an empty token store refuses every request.  Each connection is served on its own thread, so a
  * cancellation can be posted while another request is running.
  */
 class HTTP_TRANSPORT
@@ -87,6 +90,9 @@ public:
     unsigned short Port() const;
     std::string    Url() const; ///< http://<bind>:<port><path>
     std::string    SessionId() const;
+
+    /// The accepted tokens; seeded with HTTP_OPTIONS::token.
+    TOKEN_STORE& Tokens();
 
     /**
      * Handle one HTTP request without a socket.  Header names must be lowercase.  Public so

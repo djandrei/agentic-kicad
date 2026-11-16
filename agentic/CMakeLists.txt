@@ -48,6 +48,7 @@ add_library( agentic_protocol STATIC
     protocol/schema.cpp
     transport/http_transport.cpp
     transport/stdio_transport.cpp
+    transport/token_store.cpp
 )
 
 target_include_directories( agentic_protocol PUBLIC ${AGENTIC_INCLUDE_ROOT} )

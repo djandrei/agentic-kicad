@@ -29,6 +29,7 @@
 #include <agentic/protocol/json_rpc.h>
 #include <agentic/transport/http_transport.h>
 #include <agentic/transport/stdio_transport.h>
+#include <agentic/transport/token_store.h>
 
 #include "test_helpers.h"
 
@@ -336,6 +337,78 @@ BOOST_AUTO_TEST_CASE( TokensAreRandom )
     std::string b = GenerateToken();
     BOOST_CHECK_EQUAL( a.size(), 32u );
     BOOST_CHECK_NE( a, b );
+}
+
+
+BOOST_AUTO_TEST_CASE( TokenStoreLifecycle )
+{
+    TOKEN_STORE store;
+    BOOST_CHECK( !store.Authenticate( "" ) );
+
+    TOKEN_INFO a = store.Add( "client a" );
+    TOKEN_INFO b = store.Add( "client b" );
+    BOOST_CHECK_EQUAL( a.value.size(), 32u );
+    BOOST_CHECK_NE( a.id, b.id );
+    BOOST_CHECK_NE( a.value, b.value );
+
+    std::vector<TOKEN_INFO> listed = store.List();
+    BOOST_REQUIRE_EQUAL( listed.size(), 2u );
+    BOOST_CHECK_EQUAL( listed[0].name, "client a" );
+    BOOST_CHECK( !listed[0].lastUsed );
+    BOOST_CHECK_EQUAL( listed[0].requests, 0u );
+
+    // A use is recorded on the matching token only
+    BOOST_CHECK( store.Authenticate( a.value ) );
+    BOOST_CHECK( store.Authenticate( a.value ) );
+    BOOST_CHECK( !store.Authenticate( "unknown" ) );
+    BOOST_CHECK( !store.Authenticate( a.value.substr( 0, 31 ) ) );
+    listed = store.List();
+    BOOST_CHECK( listed[0].lastUsed.has_value() );
+    BOOST_CHECK_EQUAL( listed[0].requests, 2u );
+    BOOST_CHECK( !listed[1].lastUsed );
+    BOOST_CHECK_EQUAL( listed[1].requests, 0u );
+
+    BOOST_CHECK( store.Remove( a.id ) );
+    BOOST_CHECK( !store.Remove( a.id ) );
+    BOOST_CHECK( !store.Authenticate( a.value ) );
+    BOOST_CHECK( store.Authenticate( b.value ) );
+    BOOST_CHECK_EQUAL( store.List().size(), 1u );
+}
+
+
+BOOST_AUTO_TEST_CASE( HttpTokenRevocation )
+{
+    HTTP_TRANSPORT transport( server, HTTP_OPTIONS{ "127.0.0.1", 0, "secret", "/mcp" } );
+
+    auto status = [&]( const std::string& aToken )
+    {
+        return transport.Handle( "POST", "/mcp", { { "authorization", "Bearer " + aToken } }, InitializeRequest() )
+                .status;
+    };
+
+    // The token of the options is listed as "startup"
+    std::vector<TOKEN_INFO> listed = transport.Tokens().List();
+    BOOST_REQUIRE_EQUAL( listed.size(), 1u );
+    BOOST_CHECK_EQUAL( listed[0].name, "startup" );
+    BOOST_CHECK_EQUAL( listed[0].value, "secret" );
+
+    BOOST_CHECK_EQUAL( status( "secret" ), 200u );
+    BOOST_CHECK_EQUAL( transport.Tokens().List()[0].requests, 1u );
+
+    TOKEN_INFO added = transport.Tokens().Add( "second" );
+    BOOST_CHECK_EQUAL( status( added.value ), 200u );
+
+    BOOST_CHECK( transport.Tokens().Remove( listed[0].id ) );
+    BOOST_CHECK_EQUAL( status( "secret" ), 401u );
+    BOOST_CHECK_EQUAL( status( added.value ), 200u );
+
+    // With no token left every request is refused: authentication is never switched off
+    BOOST_CHECK( transport.Tokens().Remove( added.id ) );
+    BOOST_CHECK_EQUAL( status( added.value ), 401u );
+    BOOST_CHECK_EQUAL( status( "" ), 401u );
+    BOOST_CHECK_EQUAL( transport.Handle( "POST", "/mcp", {}, InitializeRequest() ).status, 401u );
+    BOOST_CHECK_EQUAL(
+            transport.Handle( "POST", "/mcp", { { "authorization", "secret" } }, InitializeRequest() ).status, 401u );
 }
 
 

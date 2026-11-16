@@ -239,13 +239,18 @@ public:
     IMPL( MCP_SERVER& aServer, HTTP_OPTIONS aOptions ) :
             m_server( aServer ),
             m_options( std::move( aOptions ) ),
-            m_sessionId( GenerateToken( 16 ) )
+            m_sessionId( GenerateToken( 16 ) ),
+            m_authRequired( !m_options.token.empty() )
     {
+        if( m_authRequired )
+            m_tokens.AddExisting( "startup", m_options.token );
     }
 
     MCP_SERVER&                  m_server;
     HTTP_OPTIONS                 m_options;
     std::string                  m_sessionId;
+    bool                         m_authRequired;
+    TOKEN_STORE                  m_tokens;
     net::io_context              m_ioc;
     std::optional<tcp::acceptor> m_acceptor;
     std::thread                  m_acceptThread;
@@ -547,6 +552,12 @@ std::string HTTP_TRANSPORT::SessionId() const
 }
 
 
+TOKEN_STORE& HTTP_TRANSPORT::Tokens()
+{
+    return m_impl->m_tokens;
+}
+
+
 HTTP_TRANSPORT::RESPONSE HTTP_TRANSPORT::Handle( const std::string& aMethod, const std::string& aTarget,
                                                  const std::map<std::string, std::string>& aHeaders,
                                                  const std::string&                        aBody )
@@ -561,11 +572,13 @@ HTTP_TRANSPORT::RESPONSE HTTP_TRANSPORT::Handle( const std::string& aMethod, con
     if( origin != aHeaders.end() && !originAllowed( origin->second ) )
         return errorResponse( 403, "Origin not allowed" );
 
-    if( !m_impl->m_options.token.empty() )
+    if( m_impl->m_authRequired )
     {
-        auto auth = aHeaders.find( "authorization" );
+        const std::string prefix = "Bearer ";
+        auto              auth = aHeaders.find( "authorization" );
 
-        if( auth == aHeaders.end() || auth->second != "Bearer " + m_impl->m_options.token )
+        if( auth == aHeaders.end() || auth->second.compare( 0, prefix.size(), prefix ) != 0
+            || !m_impl->m_tokens.Authenticate( auth->second.substr( prefix.size() ) ) )
         {
             RESPONSE r = errorResponse( 401, "Unauthorized: expected Authorization: Bearer <token>" );
             r.headers["WWW-Authenticate"] = "Bearer";
