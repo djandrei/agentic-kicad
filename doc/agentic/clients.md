@@ -45,6 +45,21 @@ claude mcp add --transport http kicad http://127.0.0.1:PORT/mcp --header "Author
 The server only listens on the loopback interface, requires the token on every request,
 and refuses browser origins other than localhost.
 
+### Access tokens in viewer mode
+
+The **Tokens...** button next to the server URL in the hub's status bar opens the Access
+Tokens dialog. It lists every token the server accepts (the one printed on stderr is named
+`startup`) with when it was created, when it last authenticated a request and how many
+requests it authenticated.
+
+- **New...** creates a named token and shows it with its `claude mcp add` command, ready to
+  copy. **Copy Token** and **Copy Command** copy the selected token or its command.
+- **Delete** revokes the selected token: its next request gets `401`; a request already
+  running finishes. Deleting the last token locks every client out until a new one is made.
+
+Tokens live in memory only and end when KiCad exits. `kicad-cli mcp --port` has the one
+token it prints.
+
 ## First calls
 
 1. `status` - the mode, the open projects and the programs available (and ngspice).

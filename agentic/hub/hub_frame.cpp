@@ -21,6 +21,7 @@
 #include <agentic/core/agent_host.h>
 #include <agentic/core/provider.h>
 #include <agentic/hub/hub_frame.h>
+#include <agentic/hub/tokens_dialog.h>
 #include <agentic/transport/http_transport.h>
 #include <agentic/viewer_shell/agent_viewer.h>
 
@@ -146,8 +147,21 @@ HUB_FRAME::HUB_FRAME( KIWAY* aKiway ) :
     split->SplitVertically( left, m_activity, 300 );
     top->Add( split, 1, wxEXPAND );
 
+    // The status row, with the access token manager next to the server URL
+    wxBoxSizer* statusSizer = new wxBoxSizer( wxHORIZONTAL );
     m_status = new STATUS_ROW( this, m_host->Services(), false );
-    top->Add( m_status, 0, wxEXPAND );
+    statusSizer->Add( m_status, 1, wxEXPAND );
+    m_tokensButton = new wxButton( this, wxID_ANY, _( "Tokens..." ), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT );
+    m_tokensButton->SetToolTip( _( "Create and delete the access tokens of the MCP server" ) );
+    m_tokensButton->Disable(); // Until the server runs
+    m_tokensButton->Bind( wxEVT_BUTTON,
+                          [this]( wxCommandEvent& )
+                          {
+                              TOKENS_DIALOG dialog( this, m_transport->Tokens(), m_url );
+                              dialog.ShowModal();
+                          } );
+    statusSizer->Add( m_tokensButton, 0, wxALL | wxALIGN_CENTER_VERTICAL, 2 );
+    top->Add( statusSizer, 0, wxEXPAND );
     SetSizer( top );
 
     m_projects->Bind( wxEVT_LISTBOX,
@@ -223,9 +237,7 @@ bool HUB_FRAME::StartServer( int aPort )
         return false;
     }
 
-    wxString command = wxString::Format( wxS( "claude mcp add --transport http kicad %s "
-                                              "--header \"Authorization: Bearer %s\"" ),
-                                         m_transport->Url(), options.token );
+    wxString command = ConnectCommand( m_transport->Url(), options.token );
 
     wxFprintf( stderr, "Agentic-KiCad MCP server listening at %s\n", m_transport->Url() );
     wxFprintf( stderr, "Bearer token: %s\n", options.token );
@@ -233,7 +245,8 @@ bool HUB_FRAME::StartServer( int aPort )
 
     m_url = m_transport->Url();
     m_status->SetText( wxString::Format( _( "Listening at %s" ), m_url ) );
-    m_status->SetToolTip( command );
+    m_status->SetToolTip( _( "MCP server URL. Use Tokens... to get a connect command." ) );
+    m_tokensButton->Enable();
     return true;
 }
 
@@ -547,6 +560,54 @@ void HUB_FRAME::registerTestHooks()
 
                   return TOOL_RESULT::Data( JSON{ { "done", true } } );
               } } );
+
+    // What the person does in the Access Tokens dialog: create, delete and list tokens.
+    m_host->Tools().Add( { "debug_token_add", "Test hook: create an access token as the Tokens dialog does.", "debug",
+                           JSON{ { "type", "object" },
+                                 { "properties", { { "name", { { "type", "string" } } } } },
+                                 { "required", { "name" } } },
+                           [this]( const JSON& aArgs, TOOL_CONTEXT& )
+                           {
+                               if( !m_transport )
+                                   throw TOOL_ERROR( "The HTTP server is not running." );
+
+                               TOKEN_INFO info = m_transport->Tokens().Add( aArgs["name"].get<std::string>() );
+                               return TOOL_RESULT::Data( JSON{ { "id", info.id }, { "value", info.value } } );
+                           } } );
+
+    m_host->Tools().Add( { "debug_token_remove", "Test hook: delete an access token as the Tokens dialog does.",
+                           "debug",
+                           JSON{ { "type", "object" },
+                                 { "properties", { { "id", { { "type", "integer" } } } } },
+                                 { "required", { "id" } } },
+                           [this]( const JSON& aArgs, TOOL_CONTEXT& )
+                           {
+                               if( !m_transport )
+                                   throw TOOL_ERROR( "The HTTP server is not running." );
+
+                               bool removed = m_transport->Tokens().Remove( aArgs["id"].get<uint64_t>() );
+                               return TOOL_RESULT::Data( JSON{ { "removed", removed } } );
+                           } } );
+
+    m_host->Tools().Add( { "debug_token_list", "Test hook: the access tokens the Tokens dialog lists.", "debug",
+                           JSON{ { "type", "object" }, { "properties", JSON::object() } },
+                           [this]( const JSON&, TOOL_CONTEXT& )
+                           {
+                               if( !m_transport )
+                                   throw TOOL_ERROR( "The HTTP server is not running." );
+
+                               JSON tokens = JSON::array();
+
+                               for( const TOKEN_INFO& info : m_transport->Tokens().List() )
+                               {
+                                   tokens.push_back( { { "id", info.id },
+                                                       { "name", info.name },
+                                                       { "used", info.lastUsed.has_value() },
+                                                       { "requests", info.requests } } );
+                               }
+
+                               return TOOL_RESULT::Data( JSON{ { "tokens", tokens } } );
+                           } } );
 }
 
 } // namespace AGENTIC

@@ -53,7 +53,8 @@ class STATUS_ROW;
  *
  * It shows the open projects, the current project's files, the Activity list of calls, one
  * button per program (with a dot while that program's viewer is hidden and active: red after
- * a failed call), and the status row with Pause, the server URL and the last call.  It opens
+ * a failed call), and the status row with Pause, the server URL and the last call, followed by
+ * the Tokens button that manages the server's access tokens.  It opens
  * each program's viewer on the first call of that program in a project (D6).
  */
 class HUB_FRAME : public wxFrame, public SESSION_OBSERVER
@@ -99,6 +100,7 @@ private:
     wxTreeCtrl*                           m_files;
     wxListCtrl*                           m_activity;
     STATUS_ROW*                           m_status;
+    wxButton*                             m_tokensButton; ///< Opens the Access Tokens dialog.
     wxString                              m_url;
     std::map<std::string, PROGRAM_BUTTON> m_buttons; ///< By tool group.
     std::string                           m_runningGroup;

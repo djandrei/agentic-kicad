@@ -111,6 +111,46 @@ def test_kicad_viewer_mode_http( isolated_env ):
         stop( proc )
 
 
+@pytest.mark.skipif( not os.environ.get( "DISPLAY" ), reason="needs a display (run under xvfb-run)" )
+def test_kicad_viewer_mode_token_management( isolated_env ):
+    """Tokens made in the hub's Access Tokens dialog connect; deleted ones are refused at once."""
+    env = dict( isolated_env, AGENTIC_TEST_HOOKS="1" )
+    proc, url, token = start_http_server( [ KICAD_BIN, "--mcp-port", "0" ], env )
+
+    try:
+        first = HttpClient( url, token )
+        first.initialize()
+
+        tokens = first.call_tool( "debug_token_list" )["structuredContent"]["tokens"]
+        assert [ t["name"] for t in tokens ] == [ "startup" ]
+        assert tokens[0]["used"] is True and tokens[0]["requests"] >= 2
+        startup_id = tokens[0]["id"]
+
+        added = first.call_tool( "debug_token_add", { "name": "second" } )["structuredContent"]
+        assert added["value"] != token
+
+        second = HttpClient( url, added["value"] )
+        second.initialize()
+        assert second.call_tool( "status" )["structuredContent"]["paused"] is False
+
+        assert second.call_tool( "debug_token_remove",
+                                 { "id": startup_id } )["structuredContent"]["removed"] is True
+
+        status, _, _ = first.post( { "jsonrpc": "2.0", "id": 99, "method": "ping" } )
+        assert status == 401
+
+        tokens = second.call_tool( "debug_token_list" )["structuredContent"]["tokens"]
+        assert [ t["name"] for t in tokens ] == [ "second" ]
+
+        # Deleting the last token locks every client out
+        assert second.call_tool( "debug_token_remove",
+                                 { "id": added["id"] } )["structuredContent"]["removed"] is True
+        status, _, _ = second.post( { "jsonrpc": "2.0", "id": 100, "method": "ping" } )
+        assert status == 401
+    finally:
+        stop( proc )
+
+
 def test_cli_rejects_both_modes( isolated_env ):
     result = subprocess.run( [ KICAD_CLI, "mcp", "--stdio", "--port", "0" ], env=isolated_env,
                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60 )

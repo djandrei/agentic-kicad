@@ -20,7 +20,8 @@ footprint assignment. A person can watch read-only viewers and pause the agent.
 
 Both run the same `AGENT_HOST` (`agentic/core/agent_host.*`): an MCP server
 (`agentic/protocol/`), a transport (`agentic/transport/`: stdio, or HTTP with a
-bearer token printed on stderr), the tool registry, resources and prompts.
+bearer token printed on stderr; the hub also manages more tokens, see
+[clients.md](clients.md)), the tool registry, resources and prompts.
 
 ## Concepts
 
