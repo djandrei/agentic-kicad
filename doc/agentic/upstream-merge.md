@@ -60,9 +60,9 @@ merge, upstream changed a formula: port the change to `calc_formulas.cpp`.
 - The agentic tests are registered from the top-level `CMakeLists.txt`, not
   from `qa/`, so run them from the build root:
   `ctest --test-dir build/agentic -R '^qa_agentic'`.
-- `install-deps.sh` does not install the RHI shader compilers
-  (`glslang-tools`, `spirv-tools`). Install them, or unpack them without root
-  into `build/hosttools` (`apt-get download glslang-tools spirv-tools` and
+- `install-deps.sh` installs the RHI shader compilers (`glslang-tools`,
+  `spirv-tools`) and Vulkan headers (`libvulkan-dev`). Without root, unpack
+  the shader compilers into `build/hosttools` (`apt-get download glslang-tools spirv-tools` and
   `dpkg -x`); the stage gate then sets `VULKAN_SDK` to it.
 
 ## Merge procedure

@@ -17,6 +17,9 @@ sudo apt-get update && sudo apt-get install -y \
   libgl1-mesa-dev \
   libx11-dev \
   mesa-common-dev \
+  libvulkan-dev \
+  glslang-tools \
+  spirv-tools \
   libgtk-3-dev \
   libglm-dev \
   libwxgtk3.2-dev \
