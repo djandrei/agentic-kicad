@@ -29,7 +29,9 @@
 #include <atomic>
 #include <csignal>
 #include <filesystem>
+#include <fstream>
 #include <cstdio>
+#include <system_error>
 #include <thread>
 
 #include <wx/app.h>
@@ -42,6 +44,7 @@
 #define ARG_STDIO "--stdio"
 #define ARG_PORT "--port"
 #define ARG_PROJECT "--project"
+#define ARG_TOKEN_FILE "--token-file"
 
 
 namespace
@@ -52,6 +55,57 @@ std::atomic<bool> g_mcpExitRequested{ false };
 void mcpSignalHandler( int )
 {
     g_mcpExitRequested.store( true );
+}
+
+
+/**
+ * Write the bearer token to \a aPath, readable and writable by the owner only.
+ *
+ * The token goes to a temporary file next to \a aPath that is restricted before the token
+ * is written, then renamed into place, so a process waiting for \a aPath never reads a
+ * partial token.
+ *
+ * @return false if any step fails; no temporary file is left behind.
+ */
+bool writeTokenFile( const std::filesystem::path& aPath, const std::string& aToken )
+{
+    std::filesystem::path tmp = aPath;
+    tmp += ".tmp";
+
+    std::error_code ec;
+    std::filesystem::remove( tmp, ec );
+
+    {
+        std::ofstream create( tmp, std::ios::trunc );
+
+        if( !create )
+            return false;
+    }
+
+    std::filesystem::permissions( tmp, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+                                  std::filesystem::perm_options::replace, ec );
+
+    if( !ec )
+    {
+        std::ofstream out( tmp, std::ios::trunc );
+        out << aToken << '\n';
+        out.close();
+
+        if( !out )
+            ec = std::make_error_code( std::errc::io_error );
+    }
+
+    if( !ec )
+        std::filesystem::rename( tmp, aPath, ec );
+
+    if( ec )
+    {
+        std::error_code ignored;
+        std::filesystem::remove( tmp, ignored );
+        return false;
+    }
+
+    return true;
 }
 
 } // namespace
@@ -76,6 +130,12 @@ CLI::MCP_COMMAND::MCP_COMMAND() :
             .default_value( std::string() )
             .help( UTF8STDSTR( _( "Project folder to open at start" ) ) )
             .metavar( "DIR" );
+
+    m_argParser.add_argument( ARG_TOKEN_FILE )
+            .default_value( std::string() )
+            .help( UTF8STDSTR( _( "With --port: write the bearer token to this file (owner-only) "
+                                  "once the server listens, instead of printing it" ) ) )
+            .metavar( "FILE" );
 }
 
 
@@ -93,6 +153,14 @@ int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
     if( port > 65535 )
     {
         wxFprintf( stderr, _( "Invalid port %d.\n" ), port );
+        return EXIT_CODES::ERR_ARGS;
+    }
+
+    const std::string tokenFile = m_argParser.get<std::string>( ARG_TOKEN_FILE );
+
+    if( useStdio && !tokenFile.empty() )
+    {
+        wxFprintf( stderr, _( "--token-file applies only to --port.\n" ) );
         return EXIT_CODES::ERR_ARGS;
     }
 
@@ -206,14 +274,32 @@ int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
             result = EXIT_CODES::ERR_UNKNOWN;
         }
 
+        // The token file is written only once the server listens, so its appearance tells
+        // the process that launched kicad-cli that requests can be sent.
+        if( transport.Running() && !tokenFile.empty()
+            && !writeTokenFile( std::filesystem::path( tokenFile ), options.token ) )
+        {
+            wxFprintf( stderr, _( "Cannot write the token file %s.\n" ), tokenFile );
+            transport.Stop();
+            result = EXIT_CODES::ERR_UNKNOWN;
+        }
+
         if( transport.Running() )
         {
             wxFprintf( stderr, "Agentic-KiCad MCP server listening at %s\n", transport.Url() );
-            wxFprintf( stderr, "Bearer token: %s\n", options.token );
-            wxFprintf( stderr,
-                       "Connect Claude Code with:\n  claude mcp add --transport http kicad %s "
-                       "--header \"Authorization: Bearer %s\"\n",
-                       transport.Url(), options.token );
+
+            if( tokenFile.empty() )
+            {
+                wxFprintf( stderr, "Bearer token: %s\n", options.token );
+                wxFprintf( stderr,
+                           "Connect Claude Code with:\n  claude mcp add --transport http kicad %s "
+                           "--header \"Authorization: Bearer %s\"\n",
+                           transport.Url(), options.token );
+            }
+            else
+            {
+                wxFprintf( stderr, "Bearer token written to %s\n", tokenFile );
+            }
 
             std::atomic<bool> never{ false };
             runLoop( never );

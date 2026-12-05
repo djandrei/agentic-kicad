@@ -45,6 +45,16 @@ claude mcp add --transport http kicad http://127.0.0.1:PORT/mcp --header "Author
 The server only listens on the loopback interface, requires the token on every request,
 and refuses browser origins other than localhost.
 
+When another program launches the server (a supervisor, a container sidecar), give it
+`--token-file FILE` with a fixed `--port`: the token is written to `FILE` (owner read and
+write only) once the server listens, and is not printed on stderr. The file appears
+complete in one step, so waiting for it is a readiness check. `--token-file` is refused
+with `--stdio`, and applies to `kicad-cli mcp` only, not to the viewer mode.
+
+```bash
+kicad-cli mcp --port 7646 --project /work/project --token-file /run/session/token
+```
+
 ### Access tokens in viewer mode
 
 The **Tokens...** button next to the server URL in the hub's status bar opens the Access
