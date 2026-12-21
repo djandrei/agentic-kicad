@@ -172,6 +172,28 @@ def test_groups_paging_and_capture_caps( isolated_env, tmp_path ):
         client.close()
 
 
+def test_batch_respects_disabled_groups( isolated_env, tmp_path ):
+    """batch refuses a tool of a group the project switched off, as tools/call does."""
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=isolated_env )
+    text = { "tool": "pcb_text_add", "arguments": { "text": "B", "position": { "x": 101, "y": 101 } } }
+
+    try:
+        client.initialize()
+        led_board( client, tmp_path / "batch_groups" )
+        before = ok( client, "pcb_query", { "type": "text", "limit": 1 } )["total"]
+
+        ok( client, "project_set", { "disabledGroups": [ "pcb" ] } )
+        result = client.call_tool( "batch", { "calls": [ text ] } )
+        assert result["isError"] and "switched off" in result["content"][0]["text"]
+
+        ok( client, "project_set", { "disabledGroups": [] } )
+        assert ok( client, "pcb_query", { "type": "text", "limit": 1 } )["total"] == before
+        ok( client, "batch", { "calls": [ text ] } )
+        assert ok( client, "pcb_query", { "type": "text", "limit": 1 } )["total"] == before + 1
+    finally:
+        client.close()
+
+
 NETWORK_TOOLS = { "pcm_catalog", "pcm_install", "docs_update" }
 
 

@@ -31,6 +31,7 @@
 
 #include <cmath>
 #include <optional>
+#include <set>
 
 
 namespace AGENTIC
@@ -589,6 +590,16 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
                   AGENT_PROJECT& project = sessions.Resolve( aArgs );
                   JSON           results = JSON::array();
 
+                  // The tool groups the project switched off (project_set disabledGroups): tools/call
+                  // refuses their tools, so batch must too.
+                  std::set<std::string> disabledGroups;
+
+                  for( const JSON& group : project.Settings().value( "disabledGroups", JSON::array() ) )
+                  {
+                      if( group.is_string() )
+                          disabledGroups.insert( group.get<std::string>() );
+                  }
+
                   JSON out = project.Mutate(
                           "batch", aArgs.value( "force", false ),
                           [&]() -> JSON
@@ -602,6 +613,11 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
                                       || tool->group == "docs" )
                                       throw TOOL_ERROR( "batch runs program tools (sch_, pcb_, sym_, ...); '" + name
                                                         + "' cannot be batched." );
+
+                                  if( disabledGroups.count( tool->group ) )
+                                      throw TOOL_ERROR( "'" + name + "' is in the tool group '" + tool->group
+                                                        + "', which this project switched off (disabledGroups); "
+                                                          "it cannot be batched." );
 
                                   JSON args = call.value( "arguments", JSON::object() );
 
