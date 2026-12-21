@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -100,12 +101,23 @@ public:
     /// The text handed to clients in the initialize result.
     static std::string Instructions();
 
+    /**
+     * The capabilities named in \a aValue, a comma-separated list as AGENTIC_CAPABILITIES_OFF
+     * holds it (contract H-11).  Names are trimmed; empty and unknown names are left out.  The
+     * only name known is "network".
+     */
+    static std::set<std::string> ParseCapabilitiesOff( const std::string& aValue );
+
+    /// The capabilities switched off for this process, read from AGENTIC_CAPABILITIES_OFF once.
+    const std::set<std::string>& CapabilitiesOff() const { return m_capabilitiesOff; }
+
 private:
     void        findProviders( KIWAY* aKiway );
     void        registerCoreTools();
     TOOL_RESULT runTool( const std::string& aName, const JSON& aArgs, const std::function<TOOL_RESULT()>& aRun );
 
     MODE                        m_mode;
+    std::set<std::string>       m_capabilitiesOff;
     TOOL_REGISTRY               m_tools;
     RESOURCE_REGISTRY           m_resources;
     PROMPT_REGISTRY             m_prompts;

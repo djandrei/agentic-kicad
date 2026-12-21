@@ -20,6 +20,7 @@
 #include <agentic/core/agent_host.h>
 #include <agentic/core/agentic_version.h>
 #include <agentic/core/core_tools.h>
+#include <agentic/core/fetch.h>
 #include <agentic/core/library_tools.h>
 #include <agentic/core/pcm_tools.h>
 #include <agentic/docs/docs_tools.h>
@@ -32,6 +33,7 @@
 #include <ki_exception.h>
 
 #include <chrono>
+#include <cstdlib>
 #include <set>
 
 
@@ -44,11 +46,21 @@ namespace
     const JSON EMPTY_OBJECT_SCHEMA =
             JSON{ { "type", "object" }, { "properties", JSON::object() }, { "additionalProperties", false } };
 
+    /// The tools AGENTIC_CAPABILITIES_OFF=network removes: every tool that downloads.
+    const std::vector<std::string> NETWORK_TOOLS = { "pcm_catalog", "pcm_install", "docs_update" };
+
+    std::string capabilitiesOffVariable()
+    {
+        const char* value = std::getenv( "AGENTIC_CAPABILITIES_OFF" );
+        return value ? value : "";
+    }
+
 } // namespace
 
 
 AGENT_HOST::AGENT_HOST( MODE aMode, KIWAY* aKiway, EXECUTOR aExecutor ) :
         m_mode( aMode ),
+        m_capabilitiesOff( ParseCapabilitiesOff( capabilitiesOffVariable() ) ),
         m_sessions( m_observers ),
         m_services( m_tools, m_resources, m_prompts, m_sessions, m_observers, aMode == MODE::VIEWER )
 {
@@ -91,6 +103,46 @@ AGENT_HOST::AGENT_HOST( MODE aMode, KIWAY* aKiway, EXECUTOR aExecutor ) :
 
     if( aKiway )
         findProviders( aKiway );
+
+    // A switched-off tool is not registered at all (H-11): it is missing from tools/list, a call
+    // gets "Unknown tool", batch cannot find it, and no project setting can bring it back.
+    const bool networkOff = m_capabilitiesOff.count( "network" ) > 0;
+
+    SetNetworkOff( networkOff );
+
+    if( networkOff )
+    {
+        for( const std::string& name : NETWORK_TOOLS )
+            m_tools.Remove( name );
+    }
+}
+
+
+std::set<std::string> AGENT_HOST::ParseCapabilitiesOff( const std::string& aValue )
+{
+    const std::set<std::string> known = { "network" };
+    std::set<std::string>       names;
+    size_t                      start = 0;
+
+    while( start <= aValue.size() )
+    {
+        size_t end = aValue.find( ',', start );
+
+        if( end == std::string::npos )
+            end = aValue.size();
+
+        std::string  name = aValue.substr( start, end - start );
+        const size_t first = name.find_first_not_of( " \t" );
+        const size_t last = name.find_last_not_of( " \t" );
+        name = first == std::string::npos ? std::string() : name.substr( first, last - first + 1 );
+
+        if( known.count( name ) )
+            names.insert( name );
+
+        start = end + 1;
+    }
+
+    return names;
 }
 
 
@@ -308,7 +360,8 @@ void AGENT_HOST::registerCoreTools()
 
     m_tools.Add( { "status",
                    "State of the server: mode (headless or viewer), whether the person watching paused "
-                   "the agent, the open projects, the connected client and the KiCad programs available.",
+                   "the agent, the open projects, the connected client, the KiCad programs available and "
+                   "the capabilities switched off at launch (capabilitiesOff).",
                    "project", EMPTY_OBJECT_SCHEMA, [this]( const JSON&, TOOL_CONTEXT& )
                    {
                        JSON providers = JSON::array();
@@ -339,7 +392,8 @@ void AGENT_HOST::registerCoreTools()
                                  { "paused", m_paused },
                                  { "projects", projects },
                                  { "client", m_server->ClientName() },
-                                 { "providers", providers } };
+                                 { "providers", providers },
+                                 { "capabilitiesOff", m_capabilitiesOff } };
 
                        for( const auto& [name, status] : m_services.Status() )
                            out[name] = status();

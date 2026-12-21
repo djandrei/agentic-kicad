@@ -70,6 +70,25 @@ requests it authenticated.
 Tokens live in memory only and end when KiCad exits. `kicad-cli mcp --port` has the one
 token it prints.
 
+## Switching capabilities off
+
+The environment variable `AGENTIC_CAPABILITIES_OFF` switches capabilities off for the whole
+process, in `kicad-cli mcp` and in the viewer mode alike. It holds a comma-separated list of
+names; empty and unknown names are ignored. The only name known is `network`:
+
+- `network` removes every tool that downloads: `pcm_catalog`, `pcm_install` and
+  `docs_update`. They are missing from `tools/list`, and a call gets the `Unknown tool` error.
+  Any other path that would download refuses before connecting. The manuals already in the
+  cache stay searchable with the other `docs_` tools.
+
+The set is read once at start. Project settings (`project_set`) and tool arguments cannot
+switch a capability back on. `status` lists the switched-off capabilities in
+`capabilitiesOff`.
+
+```bash
+AGENTIC_CAPABILITIES_OFF=network kicad-cli mcp --stdio
+```
+
 ## First calls
 
 1. `status` - the mode, the open projects and the programs available (and ngspice).

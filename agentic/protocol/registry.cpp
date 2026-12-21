@@ -141,6 +141,16 @@ const TOOL_DEF* TOOL_REGISTRY::Find( const std::string& aName ) const
 }
 
 
+void TOOL_REGISTRY::Remove( const std::string& aName )
+{
+    std::erase_if( m_tools,
+                   [&]( const TOOL_DEF& aTool )
+                   {
+                       return aTool.name == aName;
+                   } );
+}
+
+
 JSON TOOL_REGISTRY::ListJson( const std::set<std::string>& aDisabledGroups ) const
 {
     JSON list = JSON::array();

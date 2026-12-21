@@ -37,6 +37,12 @@ namespace AGENTIC
 std::string Fetch( const std::string& aUrl, size_t aMaxBytes,
                    const std::function<bool( double aFraction )>& aProgress = nullptr );
 
+/**
+ * Switch downloading off for the whole process (AGENTIC_CAPABILITIES_OFF=network, set by
+ * AGENT_HOST): Fetch() then refuses http(s) URLs before connecting.  file:// still works.
+ */
+void SetNetworkOff( bool aOff );
+
 /// The local path of a file:// URL, or empty for other schemes.
 std::string FileUrlPath( const std::string& aUrl );
 

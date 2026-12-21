@@ -24,12 +24,27 @@
 
 #include <kicad_curl/kicad_curl_easy.h>
 
+#include <atomic>
 #include <filesystem>
 #include <sstream>
 
 
 namespace AGENTIC
 {
+
+namespace
+{
+
+    std::atomic<bool> s_networkOff = false;
+
+} // namespace
+
+
+void SetNetworkOff( bool aOff )
+{
+    s_networkOff = aOff;
+}
+
 
 std::string FileUrlPath( const std::string& aUrl )
 {
@@ -59,6 +74,10 @@ std::string Fetch( const std::string& aUrl, size_t aMaxBytes, const std::functio
 
     if( aUrl.rfind( "https://", 0 ) != 0 && aUrl.rfind( "http://", 0 ) != 0 )
         throw TOOL_ERROR( "Only http(s) and file:// URLs can be fetched; got " + aUrl + "." );
+
+    if( s_networkOff )
+        throw TOOL_ERROR( "Downloading is switched off for this server (AGENTIC_CAPABILITIES_OFF=network); " + aUrl
+                          + " was not fetched." );
 
     std::stringstream out;
     bool              tooLarge = false;

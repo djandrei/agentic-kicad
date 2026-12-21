@@ -47,6 +47,7 @@ def tools_list( kicad_cli ):
     with tempfile.TemporaryDirectory() as config:
         env = dict( os.environ, KICAD_CONFIG_HOME=config, XDG_CONFIG_HOME=config )
         env.pop( "AGENTIC_TEST_HOOKS", None )
+        env.pop( "AGENTIC_CAPABILITIES_OFF", None )
         messages = [
             { "jsonrpc": "2.0", "id": 1, "method": "initialize",
               "params": { "protocolVersion": "2025-06-18", "capabilities": {},

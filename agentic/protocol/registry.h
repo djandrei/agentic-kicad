@@ -180,6 +180,9 @@ public:
 
     const TOOL_DEF* Find( const std::string& aName ) const;
 
+    /// Remove the tool named \a aName, if there is one.
+    void Remove( const std::string& aName );
+
     /// The tools/list array, leaving out tools of \a aDisabledGroups.
     JSON ListJson( const std::set<std::string>& aDisabledGroups = {} ) const;
 

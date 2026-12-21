@@ -170,3 +170,50 @@ def test_groups_paging_and_capture_caps( isolated_env, tmp_path ):
             client.call_tool( "pcb_capture", { "width": 5000 } )
     finally:
         client.close()
+
+
+NETWORK_TOOLS = { "pcm_catalog", "pcm_install", "docs_update" }
+
+
+def tool_names( env ):
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=env )
+
+    try:
+        client.initialize()
+        return { t["name"] for t in client.list_tools() }
+    finally:
+        client.close()
+
+
+def test_capabilities_off_network( isolated_env, tmp_path ):
+    """AGENTIC_CAPABILITIES_OFF=network removes the downloading tools for the whole process (H-11)."""
+    unset = dict( isolated_env )
+    unset.pop( "AGENTIC_CAPABILITIES_OFF", None )
+    everything = tool_names( unset )
+    assert NETWORK_TOOLS <= everything
+
+    # An unknown name is ignored; the known one still applies.
+    env = dict( unset, AGENTIC_CAPABILITIES_OFF="network,foo" )
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=env )
+
+    try:
+        client.initialize()
+        assert { t["name"] for t in client.list_tools() } == everything - NETWORK_TOOLS
+        assert ok( client, "status" )["capabilitiesOff"] == [ "network" ]
+
+        for name in NETWORK_TOOLS:
+            with pytest.raises( McpError, match="Unknown tool: " + name ):
+                client.call_tool( name, {} )
+
+        # Project settings cannot bring them back.
+        ok( client, "project_create", { "path": str( tmp_path / "offline" ) } )
+        ok( client, "project_set", { "disabledGroups": [] } )
+        assert { t["name"] for t in client.list_tools() } == everything - NETWORK_TOOLS
+
+        with pytest.raises( McpError, match="Unknown tool: pcm_catalog" ):
+            client.call_tool( "pcm_catalog", {} )
+    finally:
+        client.close()
+
+    # Only unknown names: nothing is switched off.
+    assert tool_names( dict( unset, AGENTIC_CAPABILITIES_OFF="foo, ,code" ) ) == everything

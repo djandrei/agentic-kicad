@@ -19,9 +19,14 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <thread>
 
+#include <wx/utils.h>
+
 #include <agentic/core/agent_host.h>
+#include <agentic/core/fetch.h>
 #include <agentic/core/main_queue.h>
 
 #include "test_helpers.h"
@@ -39,6 +44,28 @@ JSON callTool( AGENT_HOST& aHost, int aId, const std::string& aName )
     aHost.Server().Submit( Request( aId, "tools/call", JSON{ { "name", aName }, { "arguments", JSON::object() } } ),
                            channel );
     return channel->Wait( 1 ).at( 0 );
+}
+
+/// Sets AGENTIC_CAPABILITIES_OFF for one test and removes it again.
+struct CAPABILITIES_OFF_VARIABLE
+{
+    explicit CAPABILITIES_OFF_VARIABLE( const std::string& aValue )
+    {
+        wxSetEnv( wxS( "AGENTIC_CAPABILITIES_OFF" ), wxString::FromUTF8( aValue ) );
+    }
+
+    ~CAPABILITIES_OFF_VARIABLE() { wxUnsetEnv( wxS( "AGENTIC_CAPABILITIES_OFF" ) ); }
+};
+
+
+std::set<std::string> toolNames( AGENT_HOST& aHost )
+{
+    std::set<std::string> names;
+
+    for( const TOOL_DEF& tool : aHost.Tools().Tools() )
+        names.insert( tool.name );
+
+    return names;
 }
 
 } // namespace
@@ -90,6 +117,85 @@ BOOST_AUTO_TEST_CASE( PauseBlocksToolsButNotStatus )
     host.SetPaused( false );
     JSON resumed = callTool( host, 4, "work" );
     BOOST_CHECK_EQUAL( resumed["result"]["isError"], false );
+}
+
+
+BOOST_AUTO_TEST_CASE( ParseCapabilitiesOff )
+{
+    using SET = std::set<std::string>;
+
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "" ) == SET{} );
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "network" ) == SET{ "network" } );
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( " network , foo,, " ) == SET{ "network" } );
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( ",network,network," ) == SET{ "network" } );
+
+    // "code" is in the contract but switches nothing off here yet, so it is not reported.
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "code" ) == SET{} );
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "foo" ) == SET{} );
+}
+
+
+BOOST_AUTO_TEST_CASE( NetworkOffRemovesTheDownloadingTools )
+{
+    const std::set<std::string> networkTools = { "pcm_catalog", "pcm_install", "docs_update" };
+    std::set<std::string>       everything;
+
+    {
+        AGENT_HOST host( AGENT_HOST::MODE::HEADLESS, nullptr, DirectExecutor() );
+        everything = toolNames( host );
+
+        for( const std::string& name : networkTools )
+            BOOST_CHECK( everything.count( name ) );
+
+        auto channel = std::make_shared<CAPTURE_CHANNEL>();
+        host.Server().Submit( InitializeRequest(), channel );
+        BOOST_CHECK( callTool( host, 2, "status" )["result"]["structuredContent"]["capabilitiesOff"].empty() );
+    }
+
+    {
+        CAPABILITIES_OFF_VARIABLE variable( "network,foo" );
+        AGENT_HOST                host( AGENT_HOST::MODE::HEADLESS, nullptr, DirectExecutor() );
+
+        BOOST_CHECK( host.CapabilitiesOff() == std::set<std::string>{ "network" } );
+
+        std::set<std::string> expected = everything;
+
+        for( const std::string& name : networkTools )
+            expected.erase( name );
+
+        BOOST_CHECK( toolNames( host ) == expected );
+
+        auto channel = std::make_shared<CAPTURE_CHANNEL>();
+        host.Server().Submit( InitializeRequest(), channel );
+
+        JSON call = callTool( host, 2, "pcm_catalog" );
+        BOOST_CHECK_EQUAL( call["error"]["message"], "Unknown tool: pcm_catalog" );
+
+        JSON status = callTool( host, 3, "status" );
+        BOOST_CHECK_EQUAL( status["result"]["structuredContent"]["capabilitiesOff"], JSON::array( { "network" } ) );
+
+        // Any download path refuses before connecting; local files can still be read.
+        BOOST_CHECK_EXCEPTION( Fetch( "https://example.invalid/index.json", 1000 ), TOOL_ERROR,
+                               []( const TOOL_ERROR& aError )
+                               {
+                                   return std::string( aError.what() ).find( "switched off" ) != std::string::npos;
+                               } );
+
+        const std::filesystem::path file = std::filesystem::temp_directory_path() / "kicad_qa_agentic_fetch.txt";
+        std::ofstream( file ) << "local";
+        BOOST_CHECK_EQUAL( Fetch( "file://" + file.string(), 1000 ), "local" );
+        std::filesystem::remove( file );
+    }
+
+    // Unset again: every tool is back, and Fetch() connects (port 1 on the loopback refuses it).
+    AGENT_HOST host( AGENT_HOST::MODE::HEADLESS, nullptr, DirectExecutor() );
+    BOOST_CHECK( toolNames( host ) == everything );
+    BOOST_CHECK( host.CapabilitiesOff().empty() );
+    BOOST_CHECK_EXCEPTION( Fetch( "http://127.0.0.1:1/index.json", 1000 ), TOOL_ERROR,
+                           []( const TOOL_ERROR& aError )
+                           {
+                               return std::string( aError.what() ).find( "failed" ) != std::string::npos;
+                           } );
 }
 
 

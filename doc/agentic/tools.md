@@ -162,7 +162,7 @@ Redo the last undone change. Any new change clears what can be redone.
 
 ### `status`
 
-State of the server: mode (headless or viewer), whether the person watching paused the agent, the open projects, the connected client and the KiCad programs available.
+State of the server: mode (headless or viewer), whether the person watching paused the agent, the open projects, the connected client, the KiCad programs available and the capabilities switched off at launch (capabilitiesOff).
 
 ### `symbol_info`
 
