@@ -45,6 +45,14 @@ jobs:
       - name: Build
         run: ninja -C build/agentic
 
+      # Temporary: shows why kicad (viewer mode) does not start on the runner. Remove once fixed.
+      - name: Diagnose viewer mode start
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y mesa-utils
+          xvfb-run -a glxinfo -B || true
+          KICAD_RUN_FROM_BUILD_DIR=1 xvfb-run -a timeout 60 build/agentic/kicad/kicad --mcp-port 0 < /dev/null; echo "kicad exit code: $?"
+
       # The timings (qa_agentic_perf) are recorded on the development machine and checked by
       # tools/agentic/stage-gate.sh there; a CI runner's speed differs.
       - name: Agentic tests
