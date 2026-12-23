@@ -89,6 +89,16 @@ target_include_directories( agentic_core PUBLIC
 
 target_compile_definitions( agentic_core PRIVATE KICAD_AGENTIC )
 
+# The server's version: a release tarball holds it in VERSION.txt (tools/agentic/release-source.sh).
+set( AGENTIC_SERVER_VERSION "0.1.0" )
+
+if( EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt )
+    file( STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt AGENTIC_SERVER_VERSION LIMIT_COUNT 1 )
+endif()
+
+set_property( SOURCE core/agentic_version.cpp
+              APPEND PROPERTY COMPILE_DEFINITIONS AGENTIC_SERVER_VERSION="${AGENTIC_SERVER_VERSION}" )
+
 target_link_libraries( agentic_core PUBLIC
     agentic_protocol
     kicommon

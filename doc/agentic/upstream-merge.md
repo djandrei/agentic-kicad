@@ -10,8 +10,8 @@ Agentic-KiCad keeps its code in its own directories, so merging upstream
 | `agentic/` | all fork code: protocol, transports, core, hub, viewers, and the providers compiled into each kiface |
 | `qa/tests/agentic/`, `qa/tests/agentic_e2e/`, `qa/data/agentic/` | tests and fixtures |
 | `doc/agentic/` | fork documentation |
-| `tools/agentic/` | stage gate and generators |
-| `.github/workflows/agentic-ci.yml` | fork CI |
+| `tools/agentic/` | stage gate, generators and release scripts |
+| `.github/workflows/agentic-ci.yml`, `agentic-release.yml` | fork CI and releases |
 | `README.md` (top part, up to the `---` line) | the fork's introduction and viewer pictures (`doc/agentic/images/`), above upstream's README; keep it on top when upstream changes the file |
 
 ## Hooks into upstream files
@@ -72,5 +72,7 @@ merge, upstream changed a formula: port the change to `calc_formulas.cpp`.
 2. Resolve conflicts in the hook files listed above. Each hook is a few
    lines; keep it where the table says.
 3. Run `tools/agentic/stage-gate.sh --off-build --upstream-suites "qa_common qa_eeschema qa_pcbnew"`.
-4. If upstream changed a calculator formula, the calculator pinning tests
+4. Move the pins in `tools/agentic/release-appimage.sh` (KiCad's AppImage recipe, its images
+   and patch list) to ones of the merge's date, and build an AppImage with it.
+5. If upstream changed a calculator formula, the calculator pinning tests
    fail (stage 13). Update `agentic/calc/` to follow.

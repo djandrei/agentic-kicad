@@ -5,7 +5,8 @@ engine. An MCP server runs inside KiCad, and every program is available to the a
 structured tools (148 of them): schematics and hierarchy, symbol and footprint libraries,
 boards with interactive routing, length tuning and zones, ERC and DRC, SPICE simulation, 3D,
 Gerbers, drawing sheets, the calculator and footprint assignment. Any MCP client works,
-for example Claude Code:
+for example Claude Code. The [releases](https://github.com/djandrei/agentic-kicad/releases) have a Linux AppImage and the
+source. With an installed or built KiCad:
 
 ```bash
 claude mcp add kicad -- /path/to/kicad-cli mcp --stdio      # headless

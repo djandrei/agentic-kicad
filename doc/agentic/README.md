@@ -62,12 +62,28 @@ bearer token printed on stderr; the hub also manages more tokens, see
 | `agentic/sch`, `agentic/pcb`, `agentic/gerb`, `agentic/ds`, `agentic/calc`, `agentic/cvpcb` | the programs |
 | `agentic/cli` | `kicad-cli mcp` |
 | `qa/tests/agentic`, `qa/tests/agentic_e2e`, `qa/tests/agentic_perf` | Boost tests, end-to-end tests, timings |
-| `tools/agentic` | stage gate, baseline comparison, tool reference generator |
+| `tools/agentic` | stage gate, baseline comparison, tool reference generator, release scripts |
 
 Fork code is isolated in these directories; upstream files are touched only by the small
 `#ifdef KICAD_AGENTIC` hooks listed in [upstream-merge.md](upstream-merge.md), and
 `KICAD_AGENTIC` is defined only on those files, so every other object is built exactly as
 upstream builds it.
+
+## Releases
+
+`.github/workflows/agentic-release.yml` publishes a GitHub release when a tag
+`agentic-YYYY.MM.N` is pushed: the source tarball, the x86_64 AppImage and `SHA256SUMS`,
+after the fork CI and the tests of both files pass.
+
+1. Write the notes in `doc/agentic/releases/agentic-YYYY.MM.N.md`, commit and push `agentic`.
+2. Optional dry run: Actions > agentic-release > Run workflow, with the version. It builds
+   and tests everything and never publishes.
+3. Tag and push: `git tag agentic-YYYY.MM.N && git push github agentic-YYYY.MM.N`. Use a
+   lightweight tag (no `-a` or `-m`): `git describe` gives KiCad its version, and an
+   annotated tag would replace `10.99.0` in every later build.
+
+The scripts also run locally: `tools/agentic/release-source.sh`, `release-test-source.sh`,
+`release-appimage.sh` (needs docker) and `release-test-appimage.sh`.
 
 ## Verifying a change
 

@@ -25,7 +25,7 @@ namespace AGENTIC
 
 std::string ServerVersion()
 {
-    return "0.1.0";
+    return AGENTIC_SERVER_VERSION;
 }
 
 
