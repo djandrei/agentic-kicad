@@ -48,6 +48,7 @@
 #include <wx/utils.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -263,6 +264,32 @@ namespace
 
         return sim;
     }
+
+
+    /// Lends the simulator, which lives until the process exits, a project's settings: they must
+    /// not outlive the project file they are nested in.
+    struct SETTINGS_LOAN
+    {
+        SETTINGS_LOAN( SPICE_SIMULATOR& aSim, std::shared_ptr<SPICE_SETTINGS> aSettings ) :
+                m_sim( aSim )
+        {
+            m_sim.Settings() = std::move( aSettings );
+        }
+
+        ~SETTINGS_LOAN() { m_sim.Settings().reset(); }
+
+        SPICE_SIMULATOR& m_sim;
+    };
+
+
+    /// Notes that ngspice's background thread has started: until then IsRunning() says false, as
+    /// it does after the run.
+    struct START_LISTENER : public SIM_STATE_LISTENER
+    {
+        void OnSimStateChange( SIMULATOR* aObject, ::SIM_STATE aNewState ) override { m_started = true; }
+
+        std::atomic<bool> m_started{ false };
+    };
 
 
     /// The circuit model of the project's schematic, read as the simulator frame reads it.
@@ -992,7 +1019,7 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                   if( settings->GetWorkbookFilename().IsEmpty() )
                       settings->SetCompatibilityMode( NGSPICE_COMPATIBILITY_MODE::LT_PSPICE );
 
-                  sim->Settings() = settings;
+                  SETTINGS_LOAN loan( *sim, settings );
                   sim->Init();
 
                   WX_STRING_REPORTER console;
@@ -1002,7 +1029,9 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                   const bool attached = sim->Attach( model, wx( command ), NETLIST_EXPORTER_SPICE::OPTION_DEFAULT_FLAGS,
                                                      wx( project.Root().string() ), reporter );
 
-                  bool cancelled = false;
+                  bool           cancelled = false;
+                  START_LISTENER listener;
+                  sim->SetSimStateListener( &listener );
 
                   if( attached && sim->Run() )
                   {
@@ -1010,15 +1039,16 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                       {
                           wxMilliSleep( 5 );
 
-                          if( aContext.IsCancelled() && !cancelled )
+                          if( listener.m_started && aContext.IsCancelled() && !cancelled )
                           {
                               sim->Stop();
                               cancelled = true;
                           }
-                      } while( sim->IsRunning() );
+                      } while( !listener.m_started || sim->IsRunning() );
                   }
 
                   // Detaching waits for a callback in flight on ngspice's thread (S0.g).
+                  sim->SetSimStateListener( nullptr );
                   sim->SetReporter( nullptr );
 
                   state.console = utf8( console.GetMessages() );

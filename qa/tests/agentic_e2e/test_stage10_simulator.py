@@ -137,6 +137,14 @@ def test_cancel_long_transient( client ):
     ok( client, "sim_run", { "analysis": ".op" } )
 
 
+def test_simulate_after_closing_a_simulated_project( client, tmp_path ):
+    # The simulator is shared by all projects: it must not keep the closed one's settings.
+    ok( client, "sim_run", { "analysis": ".op" } )
+    ok( client, "project_close" )
+    rc_lowpass( client, tmp_path / "second" )
+    ok( client, "sim_run", { "analysis": ".op" } )
+
+
 def test_status_reports_ngspice( client ):
     status = ok( client, "status" )["simulator"]
     assert status["engine"] == "ngspice" and status["available"]

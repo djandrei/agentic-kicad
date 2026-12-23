@@ -32,6 +32,8 @@ import pytest
 
 sys.path.insert( 0, os.path.dirname( __file__ ) )
 
+from client import check_exit
+
 KICAD_CLI = os.environ.get( "KICAD_CLI", "kicad-cli" )
 KICAD_BIN = os.environ.get( "KICAD_BIN", "kicad" )
 DATA_DIR = os.path.join( os.path.dirname( __file__ ), "..", "..", "data", "agentic" )
@@ -92,7 +94,7 @@ def stop( proc, timeout=30 ):
     proc.terminate()
 
     try:
-        return proc.wait( timeout )
+        return check_exit( proc.wait( timeout ) )
     except subprocess.TimeoutExpired:
         proc.kill()
         raise

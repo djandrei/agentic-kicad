@@ -31,6 +31,7 @@ print the tools of a server:
 """
 
 import json
+import signal
 import subprocess
 import sys
 import threading
@@ -74,6 +75,14 @@ class _Base:
         """Return the tool result; raise McpError for protocol errors only."""
         return self.request( "tools/call", { "name": name, "arguments": arguments or {} },
                              timeout=timeout )
+
+
+def check_exit( code ):
+    """The exit code of a stopped server; one killed by a signal other than SIGTERM crashed."""
+    if code < 0 and code != -signal.SIGTERM:
+        raise AssertionError( f"the server crashed while exiting: {signal.Signals( -code ).name}" )
+
+    return code
 
 
 class StdioClient( _Base ):
@@ -166,7 +175,7 @@ class StdioClient( _Base ):
             self.proc.stdin.close()
 
         try:
-            return self.proc.wait( timeout )
+            return check_exit( self.proc.wait( timeout ) )
         except subprocess.TimeoutExpired:
             self.proc.kill()
             raise

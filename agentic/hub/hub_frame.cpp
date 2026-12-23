@@ -211,8 +211,13 @@ HUB_FRAME::~HUB_FRAME()
     if( m_transport )
         m_transport->Stop();
 
+    // Delete the viewers now: Retire() only schedules that, and it would run after the host and
+    // its projects, which a viewer's destructor uses, are gone.
     for( auto& [key, viewer] : m_viewers )
+    {
         viewer->Retire();
+        delete viewer;
+    }
 
     m_viewers.clear();
     m_host->Observers().Remove( this );
