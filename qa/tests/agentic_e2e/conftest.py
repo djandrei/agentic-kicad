@@ -42,8 +42,11 @@ TOKEN_RE = re.compile( r"Bearer token: (\S+)" )
 
 @pytest.fixture
 def isolated_env( tmp_path ):
-    """A private configuration directory, so tests do not touch the user's settings."""
+    """A private configuration directory, so tests do not touch the user's settings, and no session
+    bus: wxWidgets calls the desktop portal over it before main() gets to run KiCad, and waits for
+    its timeout when the portal does not answer, as on a CI runner without a desktop."""
     env = dict( os.environ )
+    env["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
     env["KICAD_CONFIG_HOME"] = str( tmp_path / "config" )
     env["XDG_CONFIG_HOME"] = str( tmp_path / "xdg" )
     return env

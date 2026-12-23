@@ -22,13 +22,13 @@ jobs:
         run: |
           ./install-deps.sh
           # install-deps.sh does not list the RHI shader compilers yet
-          sudo apt-get install -y ccache ninja-build xvfb xauth python3-pytest glslang-tools spirv-tools
+          sudo apt-get install -y ccache ninja-build gdb xvfb xauth python3-pytest glslang-tools spirv-tools
 
       - name: Restore ccache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .ccache
-          key: ccache-agentic-${{ github.sha }}
+          key: ccache-agentic-${{ github.sha }}-${{ github.run_id }}
           restore-keys: ccache-agentic-
 
       - name: Configure
@@ -45,18 +45,31 @@ jobs:
       - name: Build
         run: ninja -C build/agentic
 
-      # Temporary: shows why kicad (viewer mode) does not start on the runner. Remove once fixed.
-      - name: Diagnose viewer mode start
-        continue-on-error: true
-        run: |
-          sudo apt-get install -y mesa-utils
-          xvfb-run -a glxinfo -B || true
-          KICAD_RUN_FROM_BUILD_DIR=1 xvfb-run -a timeout 60 build/agentic/kicad/kicad --mcp-port 0 < /dev/null; echo "kicad exit code: $?"
+      # Saved before the tests, so a failed run does not cost the next one a full build.
+      - name: Save ccache
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-agentic-${{ github.sha }}-${{ github.run_id }}
 
       # The timings (qa_agentic_perf) are recorded on the development machine and checked by
       # tools/agentic/stage-gate.sh there; a CI runner's speed differs.
       - name: Agentic tests
         run: xvfb-run -a ctest --test-dir build/agentic -R '^qa_agentic' -E '^qa_agentic_perf$' --output-on-failure
+
+      # Where kicad waits when viewer mode does not start, with the session bus and without.
+      - name: Diagnose viewer mode start
+        if: failure()
+        env:
+          KICAD_RUN_FROM_BUILD_DIR: 1
+        run: |
+          for bus in "${DBUS_SESSION_BUS_ADDRESS:-}" disabled:; do
+            echo "=== session bus: '$bus'"
+            DBUS_SESSION_BUS_ADDRESS="$bus" xvfb-run -a timeout 40 build/agentic/kicad/kicad --mcp-port 0 < /dev/null &
+            sleep 20
+            sudo gdb -p "$(pgrep -x kicad)" -batch -ex 'thread apply all bt 30' 2>&1 | grep -E '^(Thread|#)' || true
+            wait || true
+          done
 
       - name: Tool reference is current
         run: KICAD_CLI=build/agentic/kicad/kicad-cli python3 tools/agentic/gen-tool-reference.py --check
