@@ -214,14 +214,14 @@ def test_capabilities_off_network( isolated_env, tmp_path ):
     everything = tool_names( unset )
     assert NETWORK_TOOLS <= everything
 
-    # An unknown name is ignored; the known one still applies.
-    env = dict( unset, AGENTIC_CAPABILITIES_OFF="network,foo" )
+    # An unknown name is ignored; "code" is reported and removes nothing.
+    env = dict( unset, AGENTIC_CAPABILITIES_OFF="network,code,foo" )
     client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=env )
 
     try:
         client.initialize()
         assert { t["name"] for t in client.list_tools() } == everything - NETWORK_TOOLS
-        assert ok( client, "status" )["capabilitiesOff"] == [ "network" ]
+        assert ok( client, "status" )["capabilitiesOff"] == [ "code", "network" ]
 
         for name in NETWORK_TOOLS:
             with pytest.raises( McpError, match="Unknown tool: " + name ):

@@ -120,7 +120,7 @@ AGENT_HOST::AGENT_HOST( MODE aMode, KIWAY* aKiway, EXECUTOR aExecutor ) :
 
 std::set<std::string> AGENT_HOST::ParseCapabilitiesOff( const std::string& aValue )
 {
-    const std::set<std::string> known = { "network" };
+    const std::set<std::string> known = { "code", "network" };
     std::set<std::string>       names;
     size_t                      start = 0;
 

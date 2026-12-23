@@ -74,12 +74,14 @@ token it prints.
 
 The environment variable `AGENTIC_CAPABILITIES_OFF` switches capabilities off for the whole
 process, in `kicad-cli mcp` and in the viewer mode alike. It holds a comma-separated list of
-names; empty and unknown names are ignored. The only name known is `network`:
+names; empty and unknown names are ignored:
 
 - `network` removes every tool that downloads: `pcm_catalog`, `pcm_install` and
   `docs_update`. They are missing from `tools/list`, and a call gets the `Unknown tool` error.
   Any other path that would download refuses before connecting. The manuals already in the
   cache stay searchable with the other `docs_` tools.
+- `code`: accepted and reported; it removes no tool, because none runs scripts, plugins or
+  programs of the agent's. The simulator refuses ngspice `.control` blocks and commands.
 
 The set is read once at start. Project settings (`project_set`) and tool arguments cannot
 switch a capability back on. `status` lists the switched-off capabilities in

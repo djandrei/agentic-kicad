@@ -104,7 +104,7 @@ public:
     /**
      * The capabilities named in \a aValue, a comma-separated list as AGENTIC_CAPABILITIES_OFF
      * holds it (contract H-11).  Names are trimmed; empty and unknown names are left out.  The
-     * only name known is "network".
+     * names known are "network" and "code"; "code" removes no tool, because none runs code.
      */
     static std::set<std::string> ParseCapabilitiesOff( const std::string& aValue );
 

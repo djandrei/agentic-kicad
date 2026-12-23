@@ -129,9 +129,26 @@ BOOST_AUTO_TEST_CASE( ParseCapabilitiesOff )
     BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( " network , foo,, " ) == SET{ "network" } );
     BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( ",network,network," ) == SET{ "network" } );
 
-    // "code" is in the contract but switches nothing off here yet, so it is not reported.
-    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "code" ) == SET{} );
+    BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "code" ) == SET{ "code" } );
+    BOOST_CHECK( ( AGENT_HOST::ParseCapabilitiesOff( " network , code " ) == SET{ "code", "network" } ) );
     BOOST_CHECK( AGENT_HOST::ParseCapabilitiesOff( "foo" ) == SET{} );
+}
+
+
+BOOST_AUTO_TEST_CASE( CodeOffIsReportedAndRemovesNothing )
+{
+    std::set<std::string> everything;
+
+    {
+        AGENT_HOST host( AGENT_HOST::MODE::HEADLESS, nullptr, DirectExecutor() );
+        everything = toolNames( host );
+    }
+
+    CAPABILITIES_OFF_VARIABLE variable( "code" );
+    AGENT_HOST                host( AGENT_HOST::MODE::HEADLESS, nullptr, DirectExecutor() );
+
+    BOOST_CHECK( host.CapabilitiesOff() == std::set<std::string>{ "code" } );
+    BOOST_CHECK( toolNames( host ) == everything );
 }
 
 
