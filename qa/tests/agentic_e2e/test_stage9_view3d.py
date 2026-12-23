@@ -142,6 +142,12 @@ def test_view3d_viewer( isolated_env, tmp_path ):
     def viewer():
         return { v["program"]: v for v in ok( client, "debug_ui_state" )["viewers"] }["view3d"]
 
+    def wait_while( condition ):
+        deadline = time.time() + 10
+
+        while time.time() < deadline and condition( viewer() ):
+            time.sleep( 0.2 )
+
     try:
         client = HttpClient( url, token )
         client.initialize()
@@ -150,15 +156,15 @@ def test_view3d_viewer( isolated_env, tmp_path ):
         ok( client, "view3d_camera_set", { "view": "front" } )
         state = viewer()
         assert state["boardLoaded"] and state["view"] == "front"
-        reloads = state["reloads"]
+
+        # Drawing the board left a reload pending: count from after it.
+        wait_while( lambda v: v["reloadPending"] )
+        reloads = viewer()["reloads"]
 
         # A board change reloads the 3D board once the changes settle (500 ms).
         ok( client, "pcb_move", { "items": [ "R1" ], "to": { "x": 108, "y": 112 } } )
         ok( client, "pcb_move", { "items": [ "R1" ], "to": { "x": 109, "y": 112 } } )
-        deadline = time.time() + 10
-
-        while time.time() < deadline and ( viewer()["reloads"] == reloads or viewer()["reloadPending"] ):
-            time.sleep( 0.2 )
+        wait_while( lambda v: v["reloads"] == reloads or v["reloadPending"] )
 
         assert viewer()["reloads"] == reloads + 1
 
