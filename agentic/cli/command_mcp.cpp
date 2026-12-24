@@ -25,6 +25,8 @@
 #include <agentic/transport/stdio_transport.h>
 
 #include <cli/exit_codes.h>
+#include <libraries/library_manager.h>
+#include <pgm_base.h>
 
 #include <atomic>
 #include <csignal>
@@ -36,6 +38,7 @@
 
 #include <wx/app.h>
 #include <wx/crt.h>
+#include <wx/filename.h>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -139,6 +142,37 @@ CLI::MCP_COMMAND::MCP_COMMAND() :
 }
 
 
+/**
+ * Create the global library tables a fresh configuration lacks, each pointing at KiCad's stock
+ * table as the start wizard's default does.  The GUI gets them from the wizard; headless nothing
+ * else creates them, and without them the stock libraries are not seen.  A table that exists is
+ * left alone, and none is created where the installation has no stock table.
+ */
+static void createMissingGlobalLibraryTables()
+{
+    bool created = false;
+
+    for( LIBRARY_TABLE_TYPE type :
+         { LIBRARY_TABLE_TYPE::SYMBOL, LIBRARY_TABLE_TYPE::FOOTPRINT, LIBRARY_TABLE_TYPE::DESIGN_BLOCK } )
+    {
+        const wxString path = LIBRARY_MANAGER::DefaultGlobalTablePath( type );
+
+        if( wxFileName::FileExists( path )
+            || !LIBRARY_MANAGER::IsTableValid( LIBRARY_MANAGER::StockTablePath( type ) ) )
+            continue;
+
+        if( LIBRARY_MANAGER::CreateGlobalTable( type, true ) )
+            created = true;
+        else
+            wxFprintf( stderr, _( "Could not create the global library table '%s'.\n" ), path );
+    }
+
+    // The tables were read at startup, before these existed.
+    if( created )
+        Pgm().GetLibraryManager().LoadGlobalTables();
+}
+
+
 int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
 {
     const bool useStdio = m_argParser.get<bool>( ARG_STDIO );
@@ -176,6 +210,8 @@ int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
         ::dup2( STDERR_FILENO, STDOUT_FILENO );
     }
 #endif
+
+    createMissingGlobalLibraryTables();
 
     AGENTIC::MAIN_QUEUE queue;
     AGENTIC::AGENT_HOST host( AGENTIC::AGENT_HOST::MODE::HEADLESS, &aKiway, queue.Executor() );
