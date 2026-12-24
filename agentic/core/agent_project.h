@@ -107,7 +107,13 @@ public:
      * engine code that reads libraries through it (ERC's library checks, the netlist updater's
      * footprint loads, DRC's library checks).  The process-wide manager serves one project at
      * a time; the current project is the one that needs it.
+     *
+     * Only the libraries named in \a aLibraries are read (those the design uses); names that
+     * are not in the tables, or are disabled there, are left for the engine to report.
      */
+    void ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE aType, const std::set<wxString>& aLibraries );
+
+    /// The same, reading every enabled library, for a design that names a part without its library.
     void ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE aType );
 
     /// True when a library URI resolves inside the project folder (the agent may change it).

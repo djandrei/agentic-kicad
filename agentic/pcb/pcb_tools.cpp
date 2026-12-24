@@ -52,6 +52,7 @@
 #include <reporter.h>
 #include <tracks_cleaner.h>
 #include <richio.h>
+#include <template_fieldnames.h>
 #include <tool/tool_manager.h>
 #include <tools/zone_filler_tool.h>
 #include <zone.h>
@@ -60,6 +61,7 @@
 
 #include <cmath>
 #include <regex>
+#include <set>
 
 
 namespace AGENTIC
@@ -350,9 +352,45 @@ void RegisterPcbEditTools( AGENT_SERVICES& aServices )
                          throw TOOL_ERROR( "The schematic netlist could not be read: " + utf8( e.What() ) );
                      }
 
-                     // The updater loads footprints through KiCad's process-wide adapter.
+                     // The updater loads footprints through KiCad's process-wide adapter: those the
+                     // symbols name, and those their variants name in the Footprint field.  A footprint
+                     // named without its library is looked for in every library.
+                     std::set<wxString> libraries;
+                     bool               anyLibrary = false;
+                     const wxString     footprintField = GetDefaultFieldName( FIELD_T::FOOTPRINT, UNTRANSLATED );
+
+                     auto addLibrary = [&]( const LIB_ID& aId )
+                     {
+                         if( aId.GetLibItemName().empty() )
+                             return;
+
+                         if( aId.GetLibNickname().empty() )
+                             anyLibrary = true;
+                         else
+                             libraries.insert( aId.GetLibNickname().wx_str() );
+                     };
+
+                     for( unsigned i = 0; i < netlist.GetCount(); ++i )
+                     {
+                         COMPONENT* component = netlist.GetComponent( i );
+                         addLibrary( component->GetFPID() );
+
+                         for( const auto& [name, variant] : component->GetVariants() )
+                         {
+                             auto   field = variant.m_fields.find( footprintField );
+                             LIB_ID id;
+
+                             if( field != variant.m_fields.end() && id.Parse( field->second, true ) < 0 )
+                                 addLibrary( id );
+                         }
+                     }
+
                      PROJECT_PCB::FootprintLibAdapter( &project->KicadProject() );
-                     project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT );
+
+                     if( anyLibrary )
+                         project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT );
+                     else
+                         project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT, libraries );
 
                      JSON result = PcbMutate(
                              *project, s, "pcb_update_from_schematic", aArgs, true,
@@ -861,9 +899,8 @@ void RegisterPcbEditTools( AGENT_SERVICES& aServices )
                      if( id.Parse( wx( aArgs["footprint"] ) ) >= 0 || !id.IsValid() )
                          throw TOOL_ERROR( "A footprint id is Library:Footprint." );
 
-                     JSON  errors = JSON::array();
                      auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
-                             LoadLibraries( *project, LIBRARY_TABLE_TYPE::FOOTPRINT, aContext, errors ) );
+                             LoadLibrary( *project, LIBRARY_TABLE_TYPE::FOOTPRINT, id.GetLibNickname().wx_str() ) );
                      FOOTPRINT* footprint = adapter.LoadFootprint( id, false );
 
                      if( !footprint )

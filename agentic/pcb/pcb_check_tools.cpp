@@ -65,6 +65,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <set>
 
 
 namespace AGENTIC
@@ -189,9 +190,15 @@ namespace
     {
         BOARD& board = aSession.Board();
 
-        // DRC's library checks read KiCad's process-wide footprint adapter.
+        // DRC's library checks read KiCad's process-wide footprint adapter, and only the
+        // libraries of the board's footprints.
+        std::set<wxString> libraries;
+
+        for( FOOTPRINT* footprint : board.Footprints() )
+            libraries.insert( footprint->GetFPID().GetLibNickname().wx_str() );
+
         PROJECT_PCB::FootprintLibAdapter( &aProject.KicadProject() );
-        aProject.ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT );
+        aProject.ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT, libraries );
 
         std::shared_ptr<DRC_ENGINE> engine = board.GetDesignSettings().m_DRCEngine;
 

@@ -53,6 +53,17 @@ LIBRARY_MANAGER_ADAPTER& LoadLibraries( AGENT_PROJECT& aProject, LIBRARY_TABLE_T
                                         nlohmann::json& aErrors );
 
 /**
+ * Load the one library \a aLibrary of \a aType for the project, if it is not loaded yet, and
+ * return the adapter.  A tool that is given a Library:Item id uses this, so that only the
+ * libraries a design names are read.  A library that is not in the tables, or is disabled
+ * there, is not loaded: the caller's lookup then finds nothing.
+ *
+ * @throw TOOL_ERROR when no program provides that library type, or when the library is in the
+ *        tables and cannot be read.
+ */
+LIBRARY_MANAGER_ADAPTER& LoadLibrary( AGENT_PROJECT& aProject, LIBRARY_TABLE_TYPE aType, const wxString& aLibrary );
+
+/**
  * Score of a candidate for a free-text query: each query word found in the name, keywords or
  * description adds to it, a whole-word match more than a prefix match, the name most.
  * Numbers in the query ("8 pin") also match \a aPinCount.  0 means no word matched.

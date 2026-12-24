@@ -543,9 +543,8 @@ void RegisterFootprintEditorTools( AGENT_SERVICES& aServices )
                       if( id.Parse( wx( aArgs["copyFrom"] ) ) >= 0 || !id.IsValid() )
                           throw TOOL_ERROR( "copyFrom is a name in this library or Library:Footprint." );
 
-                      JSON  errors = JSON::array();
                       auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
-                              LoadLibraries( project, LIBRARY_TABLE_TYPE::FOOTPRINT, aContext, errors ) );
+                              LoadLibrary( project, LIBRARY_TABLE_TYPE::FOOTPRINT, id.GetLibNickname().wx_str() ) );
                       source.reset( adapter.LoadFootprint( id, false ) );
 
                       if( !source )

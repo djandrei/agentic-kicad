@@ -159,7 +159,7 @@ void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices )
                  "sch",
                  ProjectToolSchema( { { "id", { { "type", "string" }, { "description", "Library:Symbol" } } } },
                                     { "id" } ),
-                 [&sessions]( const JSON& aArgs, TOOL_CONTEXT& aContext )
+                 [&sessions]( const JSON& aArgs, TOOL_CONTEXT& )
                  {
                      AGENT_PROJECT&    project = sessions.Resolve( aArgs );
                      const std::string id = aArgs["id"].get<std::string>();
@@ -168,9 +168,8 @@ void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices )
                      if( colon == std::string::npos || colon == 0 || colon + 1 == id.size() )
                          throw TOOL_ERROR( "A symbol id is Library:Symbol; got '" + id + "'." );
 
-                     JSON  errors = JSON::array();
-                     auto& adapter = static_cast<SYMBOL_LIBRARY_ADAPTER&>(
-                             LoadLibraries( project, LIBRARY_TABLE_TYPE::SYMBOL, aContext, errors ) );
+                     auto& adapter = static_cast<SYMBOL_LIBRARY_ADAPTER&>( LoadLibrary(
+                             project, LIBRARY_TABLE_TYPE::SYMBOL, wxString::FromUTF8( id.substr( 0, colon ) ) ) );
 
                      LIB_SYMBOL* symbol = adapter.LoadSymbol( wxString::FromUTF8( id.substr( 0, colon ) ),
                                                               wxString::FromUTF8( id.substr( colon + 1 ) ) );

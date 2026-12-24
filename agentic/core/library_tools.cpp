@@ -89,12 +89,13 @@ namespace
     }
 
 
-    JSON rowJson( AGENT_PROJECT& aProject, const LIBRARY_TABLE_ROW& aRow )
+    JSON rowJson( AGENT_PROJECT& aProject, LIBRARY_MANAGER_ADAPTER* aAdapter, const LIBRARY_TABLE_ROW& aRow )
     {
         JSON row{ { "name", aRow.Nickname().ToStdString( wxConvUTF8 ) },
                   { "uri", aRow.URI().ToStdString( wxConvUTF8 ) },
                   { "type", aRow.Type().ToStdString( wxConvUTF8 ) },
                   { "scope", aRow.Scope() == LIBRARY_TABLE_SCOPE::PROJECT ? "project" : "global" },
+                  { "loaded", aAdapter && aAdapter->IsLibraryLoaded( aRow.Nickname() ) },
                   { "writable",
                     aRow.Scope() == LIBRARY_TABLE_SCOPE::PROJECT && aProject.IsInsideProject( aRow.URI() ) } };
 
@@ -212,6 +213,34 @@ LIBRARY_MANAGER_ADAPTER& LoadLibraries( AGENT_PROJECT& aProject, LIBRARY_TABLE_T
 }
 
 
+LIBRARY_MANAGER_ADAPTER& LoadLibrary( AGENT_PROJECT& aProject, LIBRARY_TABLE_TYPE aType, const wxString& aLibrary )
+{
+    LIBRARY_MANAGER_ADAPTER* adapter = aProject.LibraryAdapter( aType );
+
+    if( !adapter )
+    {
+        throw TOOL_ERROR( std::string( "No KiCad program in this server reads " ) + typeName( aType )
+                          + " libraries (see status)." );
+    }
+
+    std::optional<LIBRARY_TABLE_ROW*> row = aProject.Libraries().GetRow( aType, aLibrary );
+
+    if( !row || ( *row )->Disabled() || adapter->IsLibraryLoaded( aLibrary ) )
+        return *adapter;
+
+    std::optional<LIB_STATUS> status = adapter->LoadLibraryEntry( aLibrary );
+
+    if( status && status->load_status == LOAD_STATUS::LOAD_ERROR )
+    {
+        throw TOOL_ERROR( "The " + std::string( typeName( aType ) ) + " library '" + aLibrary.ToStdString( wxConvUTF8 )
+                          + "' could not be read"
+                          + ( status->error ? ": " + status->error->message.ToStdString( wxConvUTF8 ) : "." ) );
+    }
+
+    return *adapter;
+}
+
+
 double SearchScore( const std::string& aQuery, const std::string& aName, const std::string& aKeywords,
                     const std::string& aDescription, int aPinCount )
 {
@@ -299,7 +328,8 @@ void RegisterLibraryTools( AGENT_SERVICES& aServices )
     tools.Add(
             { "lib_tables",
               "The symbol, footprint and design block libraries the project sees: rows of the global and project "
-              "library tables (name, URI, scope, whether the agent may change the library). The agent may change "
+              "library tables (name, URI, scope, whether the agent may change the library, and loaded: whether it "
+              "has been read; a library is read when a tool first uses it). The agent may change "
               "only project libraries stored inside the project folder.",
               "project", ProjectToolSchema( WithPageArgs( { { "type", typeArg } } ) ),
               [&sessions]( const JSON& aArgs, TOOL_CONTEXT& )
@@ -313,11 +343,12 @@ void RegisterLibraryTools( AGENT_SERVICES& aServices )
                       if( aArgs.contains( "type" ) && ParseLibraryType( aArgs["type"] ) != type )
                           continue;
 
-                      JSON rows = JSON::array();
+                      JSON                     rows = JSON::array();
+                      LIBRARY_MANAGER_ADAPTER* adapter = project.LibraryAdapter( type );
 
                       for( LIBRARY_TABLE_ROW* row : project.Libraries().Rows( type, LIBRARY_TABLE_SCOPE::BOTH, true ) )
                       {
-                          rows.push_back( rowJson( project, *row ) );
+                          rows.push_back( rowJson( project, adapter, *row ) );
                       }
 
                       out[typeName( type )] = Page( rows, aArgs );
@@ -360,7 +391,8 @@ void RegisterLibraryTools( AGENT_SERVICES& aServices )
                                                 wxString::FromUTF8( aArgs.value( "description", "" ) ) );
 
                                  std::optional<LIBRARY_TABLE_ROW*> row = project.Libraries().GetRow( type, name );
-                                 return JSON{ { "added", row ? rowJson( project, **row ) : JSON() } };
+                                 return JSON{ { "added", row ? rowJson( project, project.LibraryAdapter( type ), **row )
+                                                             : JSON() } };
                              } );
 
                      return TOOL_RESULT::Data( result );

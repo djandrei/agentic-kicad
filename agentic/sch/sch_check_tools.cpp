@@ -61,6 +61,7 @@
 
 #include <cmath>
 #include <map>
+#include <set>
 
 
 namespace AGENTIC
@@ -105,12 +106,34 @@ namespace
 
 
     /// The global library manager sees this project's tables, for engine code that uses it
-    /// (ERC's library checks call PROJECT_SCH::SymbolLibAdapter).
-    void activateGlobalSymbolLibraries( AGENT_PROJECT& aProject )
+    /// (ERC's library checks call PROJECT_SCH::SymbolLibAdapter).  Only the libraries the
+    /// schematic's symbols name are read: their own, and those of their variants' alternates.
+    void activateGlobalSymbolLibraries( AGENT_PROJECT& aProject, SCHEMATIC& aSch )
     {
+        std::set<wxString> libraries;
+        SCH_SCREENS        screens( aSch.Root() );
+
+        for( SCH_SCREEN* screen = screens.GetFirst(); screen; screen = screens.GetNext() )
+        {
+            for( SCH_ITEM* item : screen->Items().OfType( SCH_SYMBOL_T ) )
+            {
+                const SCH_SYMBOL* symbol = static_cast<const SCH_SYMBOL*>( item );
+                libraries.insert( symbol->GetLibId().GetLibNickname().wx_str() );
+
+                for( const SCH_SYMBOL_INSTANCE& instance : symbol->GetInstances() )
+                {
+                    for( const auto& [name, variant] : instance.m_Variants )
+                    {
+                        if( variant.m_SymbolOverride )
+                            libraries.insert( variant.m_SymbolOverride->GetLibNickname().wx_str() );
+                    }
+                }
+            }
+        }
+
         // The adapter must exist before the tables load into it.
         PROJECT_SCH::SymbolLibAdapter( &aProject.KicadProject() );
-        aProject.ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::SYMBOL );
+        aProject.ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::SYMBOL, libraries );
     }
 
 
@@ -364,7 +387,7 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
                      SCH_DOC_SESSION& s = session( aServices, aArgs, &project );
                      SCHEMATIC&       sch = s.Schematic();
 
-                     activateGlobalSymbolLibraries( *project );
+                     activateGlobalSymbolLibraries( *project, sch );
 
                      // ERC markers live on the screens: clear the old ones first (not saved; the
                      // file only keeps exclusions, in the project file).

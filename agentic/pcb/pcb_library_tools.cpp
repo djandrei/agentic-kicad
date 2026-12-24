@@ -211,7 +211,7 @@ void RegisterFootprintLibraryTools( AGENT_SERVICES& aServices )
                  "pcb",
                  ProjectToolSchema( { { "id", { { "type", "string" }, { "description", "Library:Footprint" } } } },
                                     { "id" } ),
-                 [&sessions]( const JSON& aArgs, TOOL_CONTEXT& aContext )
+                 [&sessions]( const JSON& aArgs, TOOL_CONTEXT& )
                  {
                      AGENT_PROJECT&    project = sessions.Resolve( aArgs );
                      const std::string id = aArgs["id"].get<std::string>();
@@ -220,9 +220,8 @@ void RegisterFootprintLibraryTools( AGENT_SERVICES& aServices )
                      if( colon == std::string::npos || colon == 0 || colon + 1 == id.size() )
                          throw TOOL_ERROR( "A footprint id is Library:Footprint; got '" + id + "'." );
 
-                     JSON  errors = JSON::array();
-                     auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
-                             LoadLibraries( project, LIBRARY_TABLE_TYPE::FOOTPRINT, aContext, errors ) );
+                     auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>( LoadLibrary(
+                             project, LIBRARY_TABLE_TYPE::FOOTPRINT, wxString::FromUTF8( id.substr( 0, colon ) ) ) );
 
                      std::unique_ptr<FOOTPRINT> footprint(
                              adapter.LoadFootprint( wxString::FromUTF8( id.substr( 0, colon ) ),

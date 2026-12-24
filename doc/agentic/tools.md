@@ -1639,7 +1639,7 @@ Create a new empty library in the project folder and add it to the project table
 
 ### `lib_tables`
 
-The symbol, footprint and design block libraries the project sees: rows of the global and project library tables (name, URI, scope, whether the agent may change the library). The agent may change only project libraries stored inside the project folder.
+The symbol, footprint and design block libraries the project sees: rows of the global and project library tables (name, URI, scope, whether the agent may change the library, and loaded: whether it has been read; a library is read when a tool first uses it). The agent may change only project libraries stored inside the project folder.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|

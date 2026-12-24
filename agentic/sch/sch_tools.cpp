@@ -259,16 +259,15 @@ namespace
     }
 
 
-    LIB_SYMBOL* loadLibSymbol( AGENT_PROJECT& aProject, const std::string& aLibId, TOOL_CONTEXT& aContext )
+    LIB_SYMBOL* loadLibSymbol( AGENT_PROJECT& aProject, const std::string& aLibId )
     {
         LIB_ID id;
 
         if( id.Parse( wx( aLibId ) ) >= 0 || !id.IsValid() )
             throw TOOL_ERROR( "A symbol id is Library:Symbol; got '" + aLibId + "'." );
 
-        JSON  errors = JSON::array();
         auto& adapter = static_cast<SYMBOL_LIBRARY_ADAPTER&>(
-                LoadLibraries( aProject, LIBRARY_TABLE_TYPE::SYMBOL, aContext, errors ) );
+                LoadLibrary( aProject, LIBRARY_TABLE_TYPE::SYMBOL, id.GetLibNickname().wx_str() ) );
         LIB_SYMBOL* symbol = adapter.LoadSymbol( id );
 
         if( !symbol )
@@ -635,7 +634,7 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
                      AGENT_PROJECT*    project = nullptr;
                      SCH_DOC_SESSION&  s = session( aServices, aArgs, &project );
                      const std::string libId = aArgs["libId"].get<std::string>();
-                     LIB_SYMBOL*       libSymbol = loadLibSymbol( *project, libId, aContext );
+                     LIB_SYMBOL*       libSymbol = loadLibSymbol( *project, libId );
                      SCH_SHEET_PATH    path = SchSheet( s, aArgs.value( "sheet", "" ) );
                      s.SetCurrentSheet( path );
 
@@ -1345,7 +1344,7 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
                                                   "library with power symbols (lib_add) or give libId." );
                       }
 
-                      power = loadLibSymbol( *project, powerId, aContext );
+                      power = loadLibSymbol( *project, powerId );
                   }
 
                   JSON result = SchMutate(

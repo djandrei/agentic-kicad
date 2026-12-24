@@ -157,6 +157,27 @@ void AGENT_PROJECT::StopLibraryLoads()
 }
 
 
+void AGENT_PROJECT::ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE aType, const std::set<wxString>& aLibraries )
+{
+    LIBRARY_MANAGER& manager = Pgm().GetLibraryManager();
+    manager.AbortAsyncLoads();
+    manager.LoadProjectTables( wxString::FromUTF8( Root().string() ), { aType } );
+
+    std::optional<LIBRARY_MANAGER_ADAPTER*> adapter = manager.Adapter( aType );
+
+    if( !adapter )
+        return;
+
+    for( const wxString& library : aLibraries )
+    {
+        std::optional<LIBRARY_TABLE_ROW*> row = manager.GetRow( aType, library );
+
+        if( row && !( *row )->Disabled() && !( *adapter )->IsLibraryLoaded( library ) )
+            ( *adapter )->LoadLibraryEntry( library );
+    }
+}
+
+
 void AGENT_PROJECT::ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE aType )
 {
     LIBRARY_MANAGER& manager = Pgm().GetLibraryManager();
