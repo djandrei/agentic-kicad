@@ -21,13 +21,21 @@
 #ifndef AGENTIC_SCH_LIBRARY_TOOLS_H
 #define AGENTIC_SCH_LIBRARY_TOOLS_H
 
+#include <string>
+
 namespace AGENTIC
 {
 
+class AGENT_PROJECT;
 class AGENT_SERVICES;
+class TOOL_CONTEXT;
 
 /// symbol_search and symbol_info (stage 3), group "sch".
 void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices );
+
+/// The id (Library:Symbol) of the power symbol named \a aName, from the first library in name
+/// order that has one; empty when none has.
+std::string FindPowerSymbol( AGENT_PROJECT& aProject, const std::string& aName, TOOL_CONTEXT& aContext );
 
 } // namespace AGENTIC
 

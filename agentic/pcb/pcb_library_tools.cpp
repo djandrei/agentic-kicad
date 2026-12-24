@@ -19,6 +19,7 @@
 
 
 #include <agentic/core/core_tools.h>
+#include <agentic/core/library_index.h>
 #include <agentic/core/library_tools.h>
 #include <agentic/core/services.h>
 #include <agentic/pcb/pcb_library_tools.h>
@@ -28,6 +29,8 @@
 #include <footprint.h>
 #include <footprint_library_adapter.h>
 #include <pad.h>
+#include <pcb_io/pcb_io.h>
+#include <pcb_io/pcb_io_mgr.h>
 #include <hotkeys_basic.h>
 #include <pgm_base.h>
 #include <project.h>
@@ -67,6 +70,63 @@ namespace
                   { "smd", ( aFootprint.GetAttributes() & FP_SMD ) != 0 },
                   { "throughHole", ( aFootprint.GetAttributes() & FP_THROUGH_HOLE ) != 0 } };
         return out;
+    }
+
+
+    LIBRARY_INDEX::ITEM footprintItem( const wxString& aLibrary, const FOOTPRINT& aFootprint )
+    {
+        return { utf8( aFootprint.GetFPID().GetLibItemName() ), utf8( aFootprint.GetKeywords() ),
+                 utf8( aFootprint.GetLibDescription() ), static_cast<int>( aFootprint.GetUniquePadNumbers().size() ),
+                 footprintSummary( aLibrary, aFootprint ) };
+    }
+
+
+    /// The footprints of every library, for footprint_search.
+    LIBRARY_INDEX& footprintIndex()
+    {
+        static LIBRARY_INDEX index(
+                LIBRARY_TABLE_TYPE::FOOTPRINT,
+                []( const LIBRARY_TABLE_ROW& aRow, const wxString& aUri )
+                {
+                    IO_RELEASER<PCB_IO> plugin( PCB_IO_MGR::FindPlugin( PCB_IO_MGR::EnumFromStr( aRow.Type() ) ) );
+                    std::map<std::string, UTF8>      options = aRow.GetOptionsMap();
+                    wxArrayString                    names;
+                    std::vector<LIBRARY_INDEX::ITEM> items;
+
+                    plugin->FootprintEnumerate( names, aUri, false, &options );
+
+                    // The plugin lends the footprints it has parsed, or hands over a new one.
+                    const bool lent = plugin->CachesEnumeratedFootprints();
+
+                    for( const wxString& name : names )
+                    {
+                        const FOOTPRINT* footprint = plugin->GetEnumeratedFootprint( aUri, name, &options );
+
+                        if( !footprint )
+                            continue;
+
+                        items.push_back( footprintItem( aRow.Nickname(), *footprint ) );
+
+                        if( !lent )
+                            delete footprint;
+                    }
+
+                    return items;
+                },
+                []( LIBRARY_MANAGER_ADAPTER& aAdapter, const wxString& aLibrary )
+                {
+                    std::vector<LIBRARY_INDEX::ITEM> items;
+
+                    for( const FOOTPRINT* footprint :
+                         static_cast<FOOTPRINT_LIBRARY_ADAPTER&>( aAdapter ).GetFootprints( aLibrary, true ) )
+                    {
+                        items.push_back( footprintItem( aLibrary, *footprint ) );
+                    }
+
+                    return items;
+                } );
+
+        return index;
     }
 
 
@@ -142,42 +202,36 @@ void RegisterFootprintLibraryTools( AGENT_SERVICES& aServices )
                  {
                      AGENT_PROJECT& project = sessions.Resolve( aArgs );
                      JSON           errors = JSON::array();
-                     auto&          adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
-                             LoadLibraries( project, LIBRARY_TABLE_TYPE::FOOTPRINT, aContext, errors ) );
 
                      const std::string                    query = aArgs.value( "query", "" );
                      const size_t                         limit = aArgs.value( "limit", size_t( 20 ) );
                      std::vector<std::pair<double, JSON>> hits;
 
-                     for( const wxString& library : adapter.GetLibraryNames() )
-                     {
-                         if( aArgs.contains( "library" ) && utf8( library ) != aArgs["library"].get<std::string>() )
-                             continue;
-
-                         for( FOOTPRINT* footprint : adapter.GetFootprints( library, true ) )
-                         {
-                             const int pads = static_cast<int>( footprint->GetUniquePadNumbers().size() );
-
-                             if( aArgs.contains( "pads" ) && pads != aArgs["pads"].get<int>() )
-                                 continue;
-
-                             if( aArgs.contains( "smd" )
-                                 && ( ( footprint->GetAttributes() & FP_SMD ) != 0 ) != aArgs["smd"].get<bool>() )
-                                 continue;
-
-                             double score = 1.0;
-
-                             if( !query.empty() )
+                     footprintIndex().Visit(
+                             project, aArgs.value( "library", "" ), aContext, errors,
+                             [&]( const wxString&, const std::vector<LIBRARY_INDEX::ITEM>& aItems )
                              {
-                                 score = SearchScore( query, utf8( footprint->GetFPID().GetLibItemName() ),
-                                                      utf8( footprint->GetKeywords() ),
-                                                      utf8( footprint->GetLibDescription() ), pads );
-                             }
+                                 for( const LIBRARY_INDEX::ITEM& item : aItems )
+                                 {
+                                     if( aArgs.contains( "pads" ) && item.count != aArgs["pads"].get<int>() )
+                                         continue;
 
-                             if( score > 0 )
-                                 hits.emplace_back( score, footprintSummary( library, *footprint ) );
-                         }
-                     }
+                                     if( aArgs.contains( "smd" )
+                                         && item.summary["smd"].get<bool>() != aArgs["smd"].get<bool>() )
+                                         continue;
+
+                                     double score = 1.0;
+
+                                     if( !query.empty() )
+                                     {
+                                         score = SearchScore( query, item.name, item.keywords, item.description,
+                                                              item.count );
+                                     }
+
+                                     if( score > 0 )
+                                         hits.emplace_back( score, item.summary );
+                                 }
+                             } );
 
                      std::stable_sort( hits.begin(), hits.end(),
                                        []( const auto& a, const auto& b )

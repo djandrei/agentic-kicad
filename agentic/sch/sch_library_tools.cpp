@@ -19,6 +19,7 @@
 
 
 #include <agentic/core/core_tools.h>
+#include <agentic/core/library_index.h>
 #include <agentic/core/library_tools.h>
 #include <agentic/core/services.h>
 #include <agentic/sch/sch_library_tools.h>
@@ -26,6 +27,8 @@
 #include <lib_symbol.h>
 #include <libraries/symbol_library_adapter.h>
 #include <sch_field.h>
+#include <sch_io/sch_io.h>
+#include <sch_io/sch_io_mgr.h>
 #include <sch_pin.h>
 
 #include <algorithm>
@@ -71,7 +74,68 @@ namespace
         return out;
     }
 
+
+    LIBRARY_INDEX::ITEM symbolItem( const wxString& aLibrary, const LIB_SYMBOL& aSymbol )
+    {
+        return { utf8( aSymbol.GetName() ), utf8( aSymbol.GetKeyWords() ),
+                 utf8( aSymbol.GetDescription() ) + " " + filtersText( aSymbol ), aSymbol.GetPinCount(),
+                 symbolSummary( aLibrary, aSymbol ) };
+    }
+
+
+    /// The symbols of every library, for symbol_search and for power labels given by name.
+    LIBRARY_INDEX& symbolIndex()
+    {
+        static LIBRARY_INDEX index(
+                LIBRARY_TABLE_TYPE::SYMBOL,
+                []( const LIBRARY_TABLE_ROW& aRow, const wxString& aUri )
+                {
+                    IO_RELEASER<SCH_IO> plugin( SCH_IO_MGR::FindPlugin( SCH_IO_MGR::EnumFromStr( aRow.Type() ) ) );
+                    std::map<std::string, UTF8>      options = aRow.GetOptionsMap();
+                    std::vector<LIB_SYMBOL*>         symbols; // Owned by the plugin.
+                    std::vector<LIBRARY_INDEX::ITEM> items;
+
+                    plugin->EnumerateSymbolLib( symbols, aUri, &options );
+
+                    for( const LIB_SYMBOL* symbol : symbols )
+                        items.push_back( symbolItem( aRow.Nickname(), *symbol ) );
+
+                    return items;
+                },
+                []( LIBRARY_MANAGER_ADAPTER& aAdapter, const wxString& aLibrary )
+                {
+                    std::vector<LIBRARY_INDEX::ITEM> items;
+
+                    for( const LIB_SYMBOL* symbol :
+                         static_cast<SYMBOL_LIBRARY_ADAPTER&>( aAdapter ).GetSymbols( aLibrary ) )
+                        items.push_back( symbolItem( aLibrary, *symbol ) );
+
+                    return items;
+                } );
+
+        return index;
+    }
+
 } // namespace
+
+
+std::string FindPowerSymbol( AGENT_PROJECT& aProject, const std::string& aName, TOOL_CONTEXT& aContext )
+{
+    JSON        errors = JSON::array();
+    std::string id;
+
+    symbolIndex().Visit( aProject, "", aContext, errors,
+                         [&]( const wxString&, const std::vector<LIBRARY_INDEX::ITEM>& aItems )
+                         {
+                             for( const LIBRARY_INDEX::ITEM& item : aItems )
+                             {
+                                 if( id.empty() && item.name == aName && item.summary.contains( "power" ) )
+                                     id = item.summary["id"].get<std::string>();
+                             }
+                         } );
+
+    return id;
+}
 
 
 void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices )
@@ -93,39 +157,36 @@ void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices )
                  {
                      AGENT_PROJECT& project = sessions.Resolve( aArgs );
                      JSON           errors = JSON::array();
-                     auto&          adapter = static_cast<SYMBOL_LIBRARY_ADAPTER&>(
-                             LoadLibraries( project, LIBRARY_TABLE_TYPE::SYMBOL, aContext, errors ) );
 
                      const std::string                    query = aArgs.value( "query", "" );
                      const size_t                         limit = aArgs.value( "limit", size_t( 20 ) );
                      std::vector<std::pair<double, JSON>> hits;
 
-                     for( const wxString& library : adapter.GetLibraryNames() )
-                     {
-                         if( aArgs.contains( "library" ) && utf8( library ) != aArgs["library"].get<std::string>() )
-                             continue;
-
-                         for( LIB_SYMBOL* symbol : adapter.GetSymbols( library ) )
-                         {
-                             if( aArgs.contains( "pins" ) && symbol->GetPinCount() != aArgs["pins"].get<int>() )
-                                 continue;
-
-                             if( aArgs.contains( "power" ) && symbol->IsPower() != aArgs["power"].get<bool>() )
-                                 continue;
-
-                             double score = 1.0;
-
-                             if( !query.empty() )
+                     symbolIndex().Visit(
+                             project, aArgs.value( "library", "" ), aContext, errors,
+                             [&]( const wxString&, const std::vector<LIBRARY_INDEX::ITEM>& aItems )
                              {
-                                 score = SearchScore( query, utf8( symbol->GetName() ), utf8( symbol->GetKeyWords() ),
-                                                      utf8( symbol->GetDescription() ) + " " + filtersText( *symbol ),
-                                                      symbol->GetPinCount() );
-                             }
+                                 for( const LIBRARY_INDEX::ITEM& item : aItems )
+                                 {
+                                     if( aArgs.contains( "pins" ) && item.count != aArgs["pins"].get<int>() )
+                                         continue;
 
-                             if( score > 0 )
-                                 hits.emplace_back( score, symbolSummary( library, *symbol ) );
-                         }
-                     }
+                                     if( aArgs.contains( "power" )
+                                         && item.summary.contains( "power" ) != aArgs["power"].get<bool>() )
+                                         continue;
+
+                                     double score = 1.0;
+
+                                     if( !query.empty() )
+                                     {
+                                         score = SearchScore( query, item.name, item.keywords, item.description,
+                                                              item.count );
+                                     }
+
+                                     if( score > 0 )
+                                         hits.emplace_back( score, item.summary );
+                                 }
+                             } );
 
                      std::stable_sort( hits.begin(), hits.end(),
                                        []( const auto& a, const auto& b )

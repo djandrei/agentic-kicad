@@ -24,6 +24,7 @@
 #include <agentic/core/services.h>
 #include <agentic/sch/sch_doc_session.h>
 #include <agentic/sch/sch_items.h>
+#include <agentic/sch/sch_library_tools.h>
 #include <agentic/sch/sch_tools.h>
 
 #include <base_units.h>
@@ -1324,19 +1325,7 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
                   {
                       if( powerId.empty() )
                       {
-                          JSON  errors = JSON::array();
-                          auto& adapter = static_cast<SYMBOL_LIBRARY_ADAPTER&>(
-                                  LoadLibraries( *project, LIBRARY_TABLE_TYPE::SYMBOL, aContext, errors ) );
-
-                          for( const wxString& library : adapter.GetLibraryNames() )
-                          {
-                              for( LIB_SYMBOL* candidate :
-                                   adapter.GetSymbols( library, SYMBOL_LIBRARY_ADAPTER::SYMBOL_TYPE::POWER_ONLY ) )
-                              {
-                                  if( utf8( candidate->GetName() ) == text && powerId.empty() )
-                                      powerId = utf8( library + wxS( ":" ) + candidate->GetName() );
-                              }
-                          }
+                          powerId = FindPowerSymbol( *project, text, aContext );
 
                           if( powerId.empty() )
                               throw TOOL_ERROR( "No power symbol named '" + text
