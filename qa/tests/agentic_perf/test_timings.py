@@ -33,7 +33,7 @@ import time
 sys.path.insert( 0, os.path.join( os.path.dirname( __file__ ), "..", "agentic_e2e" ) )
 
 from client import StdioClient  # noqa: E402
-from conftest import KICAD_CLI, isolated_env  # noqa: E402,F401
+from conftest import KICAD_CLI, fresh_env, isolated_env, settings_folder_name  # noqa: E402,F401
 
 ROOT = os.path.abspath( os.path.join( os.path.dirname( __file__ ), "..", "..", ".." ) )
 DEMO = os.path.join( ROOT, "demos", "jetson-agx-thor-baseboard" )
