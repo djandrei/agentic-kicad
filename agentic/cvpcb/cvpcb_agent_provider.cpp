@@ -20,6 +20,7 @@
 
 #include <agentic/core/agent_project.h>
 #include <agentic/core/core_tools.h>
+#include <agentic/core/library_index.h>
 #include <agentic/core/library_tools.h>
 #include <agentic/core/provider.h>
 #include <agentic/core/services.h>
@@ -29,12 +30,14 @@
 #include <board.h>
 #include <footprint.h>
 #include <footprint_filter.h>
-#include <footprint_info_impl.h>
+#include <footprint_info.h>
 #include <footprint_library_adapter.h>
 #include <gal_display_options_common.h>
 #include <netlist_reader/netlist_reader.h>
 #include <netlist_reader/pcb_netlist.h>
 #include <pcb_draw_panel_gal.h>
+#include <pcb_io/pcb_io.h>
+#include <pcb_io/pcb_io_mgr.h>
 #include <project/project_file.h>
 #include <richio.h>
 #include <string_utils.h>
@@ -42,8 +45,10 @@
 
 #include <wx/listctrl.h>
 
+#include <algorithm>
 #include <fstream>
 #include <map>
+#include <set>
 
 
 // Defined in cvpcb/auto_associate.cpp (the same kiface): the text between the next two single quotes.
@@ -105,15 +110,120 @@ namespace
     }
 
 
-    /// Every footprint of the project's footprint libraries, read as CvPcb reads them.
-    std::unique_ptr<FOOTPRINT_LIST_IMPL> footprints( AGENT_PROJECT& aProject, TOOL_CONTEXT& aContext, JSON& aErrors )
+    /// What CvPcb shows of a footprint, as the index recorded it: there is nothing left to load.
+    class INDEXED_FOOTPRINT : public FOOTPRINT_INFO
     {
-        auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
-                LoadLibraries( aProject, LIBRARY_TABLE_TYPE::FOOTPRINT, aContext, aErrors ) );
-        auto list = std::make_unique<FOOTPRINT_LIST_IMPL>();
-        list->ReadFootprintFiles( &adapter );
-        return list;
-    }
+    public:
+        INDEXED_FOOTPRINT( const wxString& aLibrary, const LIBRARY_INDEX::ITEM& aItem )
+        {
+            m_owner = nullptr;
+            m_loaded = true;
+            m_nickname = aLibrary;
+            m_fpname = wx( aItem.name );
+            m_num = 0;
+            m_numbered_pad_count = aItem.count;
+            m_doc = wx( aItem.description );
+            m_keywords = wx( aItem.keywords );
+        }
+    };
+
+
+    /**
+     * The footprints CvPcb chooses from, for FOOTPRINT_FILTER.
+     *
+     * CvPcb's own list (FOOTPRINT_LIST_IMPL) loads every footprint library into the project's
+     * adapter, which keeps them: gigabytes with KiCad's stock libraries.  This one is filled from
+     * a LIBRARY_INDEX, which reads a library, records these few fields and releases it.
+     */
+    class INDEXED_FOOTPRINTS : public FOOTPRINT_LIST
+    {
+    public:
+        void Clear() override { m_list.clear(); }
+
+        /// Not used: Read() fills the list.
+        bool ReadFootprintFiles( FOOTPRINT_LIBRARY_ADAPTER*, const wxString*, PROGRESS_REPORTER* ) override
+        {
+            return false;
+        }
+
+        /**
+         * Add the footprints of \a aOnlyLibrary, or of every library when that is empty, and put
+         * the list in the order of CvPcb's own.  Libraries that cannot be read go to \a aErrors.
+         */
+        void Read( AGENT_PROJECT& aProject, const std::string& aOnlyLibrary, TOOL_CONTEXT& aContext, JSON& aErrors )
+        {
+            index().Visit( aProject, aOnlyLibrary, aContext, aErrors,
+                           [this]( const wxString& aLibrary, const std::vector<LIBRARY_INDEX::ITEM>& aItems )
+                           {
+                               for( const LIBRARY_INDEX::ITEM& item : aItems )
+                                   m_list.push_back( std::make_unique<INDEXED_FOOTPRINT>( aLibrary, item ) );
+                           } );
+
+            std::sort( m_list.begin(), m_list.end(),
+                       []( const std::unique_ptr<FOOTPRINT_INFO>& a, const std::unique_ptr<FOOTPRINT_INFO>& b )
+                       {
+                           return *a < *b;
+                       } );
+        }
+
+    private:
+        static LIBRARY_INDEX::ITEM item( const FOOTPRINT& aFootprint )
+        {
+            return { utf8( aFootprint.GetFPID().GetLibItemName() ),
+                     utf8( aFootprint.GetKeywords() ),
+                     utf8( aFootprint.GetLibDescription() ),
+                     static_cast<int>( aFootprint.GetNumberedPadCount() ),
+                     {} };
+        }
+
+        /// Name, keywords, description and numbered pad count of every footprint.
+        static LIBRARY_INDEX& index()
+        {
+            static LIBRARY_INDEX footprints(
+                    LIBRARY_TABLE_TYPE::FOOTPRINT,
+                    []( const LIBRARY_TABLE_ROW& aRow, const wxString& aUri )
+                    {
+                        IO_RELEASER<PCB_IO> plugin( PCB_IO_MGR::FindPlugin( PCB_IO_MGR::EnumFromStr( aRow.Type() ) ) );
+                        std::map<std::string, UTF8>      options = aRow.GetOptionsMap();
+                        wxArrayString                    names;
+                        std::vector<LIBRARY_INDEX::ITEM> items;
+
+                        plugin->FootprintEnumerate( names, aUri, false, &options );
+
+                        // The plugin lends the footprints it has parsed, or hands over a new one.
+                        const bool lent = plugin->CachesEnumeratedFootprints();
+
+                        for( const wxString& name : names )
+                        {
+                            const FOOTPRINT* footprint = plugin->GetEnumeratedFootprint( aUri, name, &options );
+
+                            if( !footprint )
+                                continue;
+
+                            items.push_back( item( *footprint ) );
+
+                            if( !lent )
+                                delete footprint;
+                        }
+
+                        return items;
+                    },
+                    []( LIBRARY_MANAGER_ADAPTER& aAdapter, const wxString& aLibrary )
+                    {
+                        std::vector<LIBRARY_INDEX::ITEM> items;
+
+                        for( const FOOTPRINT* footprint :
+                             static_cast<FOOTPRINT_LIBRARY_ADAPTER&>( aAdapter ).GetFootprints( aLibrary, true ) )
+                        {
+                            items.push_back( item( *footprint ) );
+                        }
+
+                        return items;
+                    } );
+
+            return footprints;
+        }
+    };
 
 
     COMPONENT& component( NETLIST& aNetlist, const std::string& aReference )
@@ -250,9 +360,12 @@ namespace
                       auto           netlist = components( aServices, project );
                       COMPONENT&     c = component( *netlist, aArgs["item"] );
                       JSON           errors = JSON::array();
-                      auto           list = footprints( project, aContext, errors );
+                      INDEXED_FOOTPRINTS list;
 
-                      FOOTPRINT_FILTER filter( *list );
+                      // With a library, only that one is read.
+                      list.Read( project, aArgs.value( "library", "" ), aContext, errors );
+
+                      FOOTPRINT_FILTER filter( list );
 
                       if( aArgs.value( "filters", true ) )
                           filter.FilterByFootprintFilters( c.GetFootprintFilters() );
@@ -298,7 +411,8 @@ namespace
                          AGENT_PROJECT& project = aServices.Sessions().Resolve( aArgs );
                          auto           netlist = components( aServices, project );
                          JSON           errors = JSON::array();
-                         auto           list = footprints( project, aContext, errors );
+                         INDEXED_FOOTPRINTS    list;
+                         std::set<std::string> read; // The libraries in the list.
 
                          std::map<std::string, std::string> assignments;
                          const JSON                         wanted = aArgs["assignments"];
@@ -306,10 +420,15 @@ namespace
                          for( const auto& [reference, footprint] : wanted.items() )
                          {
                              component( *netlist, reference );
-                             LIB_ID id;
+                             LIB_ID     id;
+                             const bool valid = id.Parse( wx( footprint.get<std::string>() ) ) < 0 && id.IsValid();
+                             const std::string library = utf8( id.GetLibNickname().wx_str() );
 
-                             if( id.Parse( wx( footprint.get<std::string>() ) ) >= 0 || !id.IsValid()
-                                 || !list->GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() ) )
+                             // Only the libraries the assignments name are read.
+                             if( valid && read.insert( library ).second )
+                                 list.Read( project, library, aContext, errors );
+
+                             if( !valid || !list.GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() ) )
                              {
                                  throw TOOL_ERROR( "No footprint '" + footprint.get<std::string>()
                                                    + "' in the project's libraries; cvpcb_candidates lists them." );
@@ -334,7 +453,8 @@ namespace
                          AGENT_PROJECT& project = aServices.Sessions().Resolve( aArgs );
                          auto           netlist = components( aServices, project );
                          JSON           messages = JSON::array();
-                         auto           list = footprints( project, aContext, messages );
+                         INDEXED_FOOTPRINTS list;
+                         list.Read( project, "", aContext, messages );
 
                          std::vector<fs::path> files;
 
@@ -376,7 +496,7 @@ namespace
                                  LIB_ID                id;
                                  const FOOTPRINT_INFO* fp =
                                          id.Parse( fpid ) < 0
-                                                 ? list->GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() )
+                                                 ? list.GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() )
                                                  : nullptr;
                                  const bool unique = ( idx + 1 >= equiv.size() || equiv[idx + 1].first != value )
                                                      && ( idx == 0 || equiv[idx - 1].first != value );
@@ -414,7 +534,7 @@ namespace
                                  LIB_ID id;
 
                                  if( id.Parse( c->GetFootprintFilters()[0] ) < 0 && id.IsValid()
-                                     && list->GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() ) )
+                                     && list.GetFootprintInfo( id.GetLibNickname(), id.GetLibItemName() ) )
                                  {
                                      chosen = c->GetFootprintFilters()[0];
                                  }
@@ -543,14 +663,21 @@ namespace
 
             if( !aFootprint.empty() && id.Parse( wx( aFootprint ) ) < 0 )
             {
-                if( FOOTPRINT_LIBRARY_ADAPTER* adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER*>(
-                            Project().LibraryAdapter( LIBRARY_TABLE_TYPE::FOOTPRINT ) ) )
+                try
                 {
-                    if( FOOTPRINT* fp = adapter->LoadFootprint( id, false ) )
+                    // The tools do not load the libraries they read; the one shown is loaded here.
+                    auto& adapter = static_cast<FOOTPRINT_LIBRARY_ADAPTER&>(
+                            LoadLibrary( Project(), LIBRARY_TABLE_TYPE::FOOTPRINT, id.GetLibNickname().wx_str() ) );
+
+                    if( FOOTPRINT* fp = adapter.LoadFootprint( id, false ) )
                     {
                         fp->SetParent( m_shown.get() );
                         m_shown->Add( fp );
                     }
+                }
+                catch( const TOOL_ERROR& )
+                {
+                    // A library that cannot be read: nothing to show.
                 }
             }
 

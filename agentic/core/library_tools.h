@@ -43,16 +43,6 @@ void RegisterLibraryTools( AGENT_SERVICES& aServices );
 LIBRARY_TABLE_TYPE ParseLibraryType( const std::string& aType );
 
 /**
- * Load every enabled library of \a aType for the project, reporting progress (D10) and
- * honouring a cancel.  Returns the adapter; libraries that failed to load are listed in
- * \a aErrors as {library, error}.
- *
- * @throw TOOL_ERROR when no program provides that library type, or when cancelled.
- */
-LIBRARY_MANAGER_ADAPTER& LoadLibraries( AGENT_PROJECT& aProject, LIBRARY_TABLE_TYPE aType, TOOL_CONTEXT& aContext,
-                                        nlohmann::json& aErrors );
-
-/**
  * Load the one library \a aLibrary of \a aType for the project, if it is not loaded yet, and
  * return the adapter.  A tool that is given a Library:Item id uses this, so that only the
  * libraries a design names are read.  A library that is not in the tables, or is disabled

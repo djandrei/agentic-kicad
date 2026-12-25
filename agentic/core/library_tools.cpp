@@ -29,10 +29,8 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <set>
 #include <sstream>
-#include <thread>
 
 
 namespace AGENTIC
@@ -163,53 +161,6 @@ LIBRARY_TABLE_TYPE ParseLibraryType( const std::string& aType )
         return LIBRARY_TABLE_TYPE::DESIGN_BLOCK;
 
     throw TOOL_ERROR( "Library type must be symbol, footprint or design_block; got '" + aType + "'." );
-}
-
-
-LIBRARY_MANAGER_ADAPTER& LoadLibraries( AGENT_PROJECT& aProject, LIBRARY_TABLE_TYPE aType, TOOL_CONTEXT& aContext,
-                                        JSON& aErrors )
-{
-    LIBRARY_MANAGER_ADAPTER* adapter = aProject.LibraryAdapter( aType );
-
-    if( !adapter )
-    {
-        throw TOOL_ERROR( std::string( "No KiCad program in this server reads " ) + typeName( aType )
-                          + " libraries (see status)." );
-    }
-
-    adapter->AsyncLoad();
-
-    // Wait for the background load, forwarding progress and honouring a cancel (D10).
-    for( ;; )
-    {
-        std::optional<float> progress = adapter->AsyncLoadProgress();
-
-        if( !progress || *progress >= 1.0f )
-            break;
-
-        aContext.Progress( *progress, 1.0, std::string( "loading " ) + typeName( aType ) + " libraries" );
-
-        if( aContext.IsCancelled() )
-        {
-            adapter->AbortAsyncLoad();
-            throw TOOL_ERROR( "Cancelled while loading the libraries." );
-        }
-
-        std::this_thread::sleep_for( std::chrono::milliseconds( 20 ) );
-    }
-
-    adapter->BlockUntilLoaded();
-
-    for( const auto& [name, status] : adapter->GetLibraryStatuses() )
-    {
-        if( status.load_status == LOAD_STATUS::LOAD_ERROR && status.error )
-        {
-            aErrors.push_back( { { "library", name.ToStdString( wxConvUTF8 ) },
-                                 { "error", status.error->message.ToStdString( wxConvUTF8 ) } } );
-        }
-    }
-
-    return *adapter;
 }
 
 

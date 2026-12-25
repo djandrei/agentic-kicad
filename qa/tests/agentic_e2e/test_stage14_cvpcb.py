@@ -107,6 +107,28 @@ def test_candidates_and_assign( client ):
     assert sorted( update["footprintsAdded"] ) == [ "D1", "R1" ]
 
 
+def test_cvpcb_reads_footprint_libraries_without_loading_them( client ):
+    c, project = client
+
+    def loaded():
+        return [ row["name"] for row in ok( c, "lib_tables", { "type": "footprint" } )["footprint"] if row["loaded"] ]
+
+    everywhere = ok( c, "cvpcb_candidates", { "item": "R1" } )
+    assert everywhere["total"] > 0
+
+    # The library argument limits the candidates, and a library that is not there has none.
+    one = ok( c, "cvpcb_candidates", { "item": "R1", "library": "Resistor_SMD" } )
+    assert one["footprints"] == everywhere["footprints"]
+    assert ok( c, "cvpcb_candidates", { "item": "R1", "library": "Nowhere" } )["total"] == 0
+
+    ( project / "fixture.equ" ).write_text( "'330' '" + R0603 + "'\n" )
+    assert ok( c, "cvpcb_auto_associate", { "equivalenceFiles": [ "fixture.equ" ] } )["assigned"] == { "R1": R0603 }
+    ok( c, "cvpcb_assign", { "assignments": { "D1": R0402 } } )
+    assert "No footprint" in fail( c, "cvpcb_assign", { "assignments": { "D1": "Nowhere:" + R0402.split( ":" )[1] } } )
+
+    assert loaded() == []
+
+
 @pytest.mark.skipif( not os.environ.get( "DISPLAY" ), reason="needs a display (run under xvfb-run)" )
 def test_cvpcb_viewer( isolated_env, tmp_path ):
     env = dict( isolated_env, AGENTIC_TEST_HOOKS="1" )
