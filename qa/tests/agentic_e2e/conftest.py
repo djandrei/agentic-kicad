@@ -42,16 +42,50 @@ URL_RE = re.compile( r"listening at (http://\S+)" )
 TOKEN_RE = re.compile( r"Bearer token: (\S+)" )
 
 
+# The global library tables a configuration folder can hold, and the first word of each.
+GLOBAL_TABLES = { "sym-lib-table": "sym_lib_table", "fp-lib-table": "fp_lib_table",
+                  "design-block-lib-table": "design_block_lib_table" }
+
+
+@pytest.fixture( scope="session" )
+def settings_folder_name( tmp_path_factory ):
+    """The name of the folder KiCad keeps its settings in, inside the configuration directory: its
+    major and minor version, which the program under test knows and the tests do not."""
+    config = tmp_path_factory.mktemp( "settings-folder" )
+    subprocess.run( [ KICAD_CLI, "version" ], env=dict( os.environ, KICAD_CONFIG_HOME=str( config ) ),
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True )
+    names = os.listdir( config )
+    assert len( names ) == 1, names
+    return names[0]
+
+
 @pytest.fixture
-def isolated_env( tmp_path ):
+def fresh_env( tmp_path ):
     """A private configuration directory, so tests do not touch the user's settings, and no session
     bus: wxWidgets calls the desktop portal over it before main() gets to run KiCad, and waits for
-    its timeout when the portal does not answer, as on a CI runner without a desktop."""
+    its timeout when the portal does not answer, as on a CI runner without a desktop.
+
+    The configuration is that of a first start: it has no global library tables, so the headless
+    server creates them from the stock tables of an installed KiCad."""
     env = dict( os.environ )
     env["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
     env["KICAD_CONFIG_HOME"] = str( tmp_path / "config" )
     env["XDG_CONFIG_HOME"] = str( tmp_path / "xdg" )
     return env
+
+
+@pytest.fixture
+def isolated_env( fresh_env, settings_folder_name ):
+    """fresh_env with empty global library tables, so the libraries a test sees are the ones it
+    adds, also when the program under test is installed with the stock libraries."""
+    settings = os.path.join( fresh_env["KICAD_CONFIG_HOME"], settings_folder_name )
+    os.makedirs( settings )
+
+    for name, word in GLOBAL_TABLES.items():
+        with open( os.path.join( settings, name ), "w" ) as f:
+            f.write( f"({word}\n  (version 7)\n)\n" )
+
+    return fresh_env
 
 
 def start_http_server( argv, env, timeout=120 ):

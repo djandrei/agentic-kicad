@@ -174,8 +174,8 @@ def stock_install( tmp_path ):
     return tmp_path / "appdir"
 
 
-def start_fresh( isolated_env, stock_install, tmp_path ):
-    env = dict( isolated_env )
+def start_fresh( fresh_env, stock_install, tmp_path ):
+    env = dict( fresh_env )
     env["APPDIR"] = str( stock_install )
     # An AppImage does not run from a build folder: ctest's setting would send the search for the
     # program modules to build subfolders that the stand-in does not have.
@@ -186,29 +186,50 @@ def start_fresh( isolated_env, stock_install, tmp_path ):
     return client
 
 
-def test_headless_creates_the_global_tables_a_fresh_configuration_lacks( isolated_env, stock_install, tmp_path ):
+def stock_parts( client ):
+    """A symbol and a footprint of the stock libraries, with the pins and pads they have: those of
+    the stand-in, or those of KiCad's own libraries when the program under test is an AppImage,
+    which sets APPDIR itself and so never sees the stand-in."""
+    names = { row["name"] for row in ok( client, "lib_tables", { "type": "symbol" } )["symbol"] }
+
+    if "Stock_Amplifiers" in names:
+        return "Stock_Amplifiers:OPA_Dual_SOIC8", 8, "Stock_Packages:SOIC-8", 8
+
+    return "Device:R", 2, "Resistor_SMD:R_0603_1608Metric", 2
+
+
+def test_headless_creates_the_global_tables_a_fresh_configuration_lacks( fresh_env, stock_install, tmp_path ):
     assert not glob.glob( str( tmp_path / "config" / "*" / "*-lib-table" ) )
 
-    client = start_fresh( isolated_env, stock_install, tmp_path )
+    client = start_fresh( fresh_env, stock_install, tmp_path )
 
     try:
-        assert ok( client, "symbol_info", { "id": "Stock_Amplifiers:OPA_Dual_SOIC8" } )["pins"] == 8
-        found = ok( client, "footprint_search", { "query": "soic 8 pin" } )["results"]
-        assert found[0]["id"] == "Stock_Packages:SOIC-8"
-        ok( client, "sch_symbol_place",
-            { "libId": "Stock_Amplifiers:OPA_Dual_SOIC8", "position": { "x": 100, "y": 100 } } )
+        symbol, pins, footprint, pads = stock_parts( client )
+        assert ok( client, "symbol_info", { "id": symbol } )["pins"] == pins
+        assert ok( client, "footprint_info", { "id": footprint } )["pads"] == pads
+        found = ok( client, "footprint_search", { "query": footprint.split( ":" )[1] } )["results"]
+        assert footprint in [ r["id"] for r in found ]
+        ok( client, "sch_symbol_place", { "libId": symbol, "position": { "x": 100, "y": 100 } } )
         erc = ok( client, "sch_erc", { "severity": "all" } )
         assert not [ v for v in erc["violations"] if v["type"].startswith( "lib_symbol" ) ], erc["violations"]
     finally:
         client.close()
 
-    created = sorted( os.path.basename( p ) for p in glob.glob( str( tmp_path / "config" / "*" / "*-lib-table" ) ) )
-    assert created == [ "fp-lib-table", "sym-lib-table" ]   # the stand-in has no design block table
+    # The stand-in has no design block table; an installed KiCad may have one.
+    created = { os.path.basename( p ) for p in glob.glob( str( tmp_path / "config" / "*" / "*-lib-table" ) ) }
+    assert created >= { "fp-lib-table", "sym-lib-table" }
 
 
-def test_headless_leaves_an_existing_global_table_alone( isolated_env, stock_install, tmp_path ):
+def test_headless_leaves_an_existing_global_table_alone( fresh_env, stock_install, tmp_path ):
     # A first run makes the configuration folder; then the user's own table replaces the created one.
-    start_fresh( isolated_env, stock_install, tmp_path ).close()
+    client = start_fresh( fresh_env, stock_install, tmp_path )
+
+    try:
+        symbol = stock_parts( client )[0]
+        ok( client, "symbol_info", { "id": symbol } )
+    finally:
+        client.close()
+
     table = glob.glob( str( tmp_path / "config" / "*" / "sym-lib-table" ) )[0]
     own = "(sym_lib_table\n  (version 7)\n)\n"
 
@@ -216,10 +237,10 @@ def test_headless_leaves_an_existing_global_table_alone( isolated_env, stock_ins
         f.write( own )
 
     shutil.rmtree( tmp_path / "fresh" )
-    client = start_fresh( isolated_env, stock_install, tmp_path )
+    client = start_fresh( fresh_env, stock_install, tmp_path )
 
     try:
-        failed = client.call_tool( "symbol_info", { "id": "Stock_Amplifiers:OPA_Dual_SOIC8" } )
+        failed = client.call_tool( "symbol_info", { "id": symbol } )
         assert failed["isError"] and "No symbol" in failed["content"][0]["text"]
     finally:
         client.close()
