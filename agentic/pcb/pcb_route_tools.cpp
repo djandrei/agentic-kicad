@@ -938,6 +938,9 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
 
                   return TOOL_RESULT::Data( result );
               } } );
+
+    tools.SetHints( TOOL_HINTS::CHANGES,
+                    { "pcb_route", "pcb_diff_pair_route", "pcb_tune_length", "pcb_autoplace", "pcb_import_session" } );
 }
 
 } // namespace AGENTIC

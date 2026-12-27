@@ -1462,6 +1462,15 @@ void RegisterPcbEditTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "pcb_query", "pcb_stackup_get", "pcb_rules_get" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "pcb_footprint_place", "pcb_track_add", "pcb_via_add", "pcb_zone_add",
+                                        "pcb_graphic_add", "pcb_text_add" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "pcb_zones_fill" } );
+    tools.SetHints( TOOL_HINTS::CHANGES,
+                    { "pcb_update_from_schematic", "pcb_move", "pcb_rotate", "pcb_flip", "pcb_delete" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE,
+                    { "pcb_outline_set", "pcb_stackup_set", "pcb_rules_set", "pcb_cleanup" } );
 }
 
 } // namespace AGENTIC

@@ -766,6 +766,9 @@ void RegisterGerberTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "gerber_layers", "gerber_info", "gerber_capture", "gerber_diff" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "gerber_load", "gerber_to_pcb" } );
 }
 
 } // namespace AGENTIC

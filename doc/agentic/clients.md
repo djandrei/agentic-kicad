@@ -108,3 +108,9 @@ AGENTIC_CAPABILITIES_OFF=network kicad-cli mcp --stdio
    that support `notifications/tools/list_changed` see the shorter list at once.
 
 The tools are listed in [tools.md](tools.md).
+
+Every tool carries the MCP annotations `readOnlyHint`, `destructiveHint`,
+`idempotentHint` and `openWorldHint`, so a client can approve read-only calls by itself
+and ask before destructive ones. They describe the worst case of a tool's arguments:
+`sch_erc` and `pcb_drc` are not read-only because they can save a report, and `pcb_drc`
+saves the zones it refills.

@@ -413,6 +413,9 @@ void RegisterLibraryTools( AGENT_SERVICES& aServices )
 
                   return TOOL_RESULT::Data( result );
               } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "lib_tables" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "lib_add", "lib_create" } );
 }
 
 } // namespace AGENTIC

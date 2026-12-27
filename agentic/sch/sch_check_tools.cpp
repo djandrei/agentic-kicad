@@ -779,6 +779,11 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "sch_capture", "title_block_get" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "sch_erc", "sch_export" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "sch_annotate" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "title_block_set", "sch_drawing_sheet_set" } );
 }
 
 } // namespace AGENTIC

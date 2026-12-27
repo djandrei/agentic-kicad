@@ -553,6 +553,11 @@ void RegisterDrawingSheetTools( AGENT_SERVICES& aServices )
                      result.structuredContent = info;
                      return result;
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "ds_open", "ds_items", "ds_capture" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "ds_create", "ds_item_add" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "ds_item_delete" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "ds_item_set" } );
 }
 
 } // namespace AGENTIC

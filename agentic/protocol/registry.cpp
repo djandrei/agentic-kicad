@@ -20,6 +20,8 @@
 #include <agentic/protocol/registry.h>
 #include <agentic/protocol/json_rpc.h>
 
+#include <algorithm>
+
 
 namespace AGENTIC
 {
@@ -114,6 +116,26 @@ void REQUEST_STATE::Progress( double aProgress, std::optional<double> aTotal, co
 }
 
 
+// readOnly, destructive, idempotent, openWorld
+const TOOL_HINTS TOOL_HINTS::READS{ true, false, true, false };
+const TOOL_HINTS TOOL_HINTS::READS_ONLINE{ true, false, true, true };
+const TOOL_HINTS TOOL_HINTS::ADDS{ false, false, false, false };
+const TOOL_HINTS TOOL_HINTS::ADDS_REPEATABLE{ false, false, true, false };
+const TOOL_HINTS TOOL_HINTS::ADDS_REPEATABLE_ONLINE{ false, false, true, true };
+const TOOL_HINTS TOOL_HINTS::CHANGES{ false, true, false, false };
+const TOOL_HINTS TOOL_HINTS::CHANGES_REPEATABLE{ false, true, true, false };
+const TOOL_HINTS TOOL_HINTS::CHANGES_ONLINE{ false, true, false, true };
+
+
+JSON TOOL_HINTS::ToJson() const
+{
+    return JSON{ { "readOnlyHint", readOnly },
+                 { "destructiveHint", destructive },
+                 { "idempotentHint", idempotent },
+                 { "openWorldHint", openWorld } };
+}
+
+
 void TOOL_REGISTRY::Add( TOOL_DEF aDef )
 {
     for( TOOL_DEF& existing : m_tools )
@@ -126,6 +148,24 @@ void TOOL_REGISTRY::Add( TOOL_DEF aDef )
     }
 
     m_tools.push_back( std::move( aDef ) );
+}
+
+
+void TOOL_REGISTRY::SetHints( const TOOL_HINTS& aHints, std::initializer_list<const char*> aNames )
+{
+    for( const char* name : aNames )
+    {
+        auto it = std::find_if( m_tools.begin(), m_tools.end(),
+                                [&]( const TOOL_DEF& aTool )
+                                {
+                                    return aTool.name == name;
+                                } );
+
+        if( it == m_tools.end() )
+            throw std::logic_error( std::string( "SetHints: no tool named " ) + name );
+
+        it->hints = aHints;
+    }
 }
 
 
@@ -160,8 +200,12 @@ JSON TOOL_REGISTRY::ListJson( const std::set<std::string>& aDisabledGroups ) con
         if( aDisabledGroups.count( tool.group ) )
             continue;
 
-        list.push_back( JSON{
-                { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema } } );
+        JSON entry{ { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema } };
+
+        if( tool.hints )
+            entry["annotations"] = tool.hints->ToJson();
+
+        list.push_back( std::move( entry ) );
     }
 
     return list;

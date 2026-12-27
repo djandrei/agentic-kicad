@@ -800,6 +800,10 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "pcb_unrouted", "pcb_stats", "pcb_capture", "pcb_title_block_get" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "pcb_drc", "pcb_export" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "pcb_title_block_set" } );
 }
 
 } // namespace AGENTIC

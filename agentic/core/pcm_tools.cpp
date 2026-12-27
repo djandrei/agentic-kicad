@@ -637,6 +637,9 @@ void RegisterPcmTools( AGENT_SERVICES& aServices )
                   result["librariesAdded"] = added;
                   return TOOL_RESULT::Data( result );
               } } );
+
+    tools.SetHints( TOOL_HINTS::READS_ONLINE, { "pcm_catalog" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_ONLINE, { "pcm_install" } );
 }
 
 } // namespace AGENTIC

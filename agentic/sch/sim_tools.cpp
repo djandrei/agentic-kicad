@@ -1345,6 +1345,11 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                   result.structuredContent = info;
                   return result;
               } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "sim_model_get", "sim_netlist", "sim_vectors", "sim_signal", "sim_measure",
+                                         "sim_plot_capture" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "sim_analysis_set", "sim_run" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "sim_model_set" } );
 }
 
 } // namespace AGENTIC

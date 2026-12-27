@@ -20,6 +20,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <atomic>
+#include <map>
+#include <stdexcept>
 #include <thread>
 
 #include <agentic/protocol/json_rpc.h>
@@ -166,6 +168,34 @@ BOOST_AUTO_TEST_CASE( ToolsListAndCall )
     const JSON& result = out.at( 0 )["result"];
     BOOST_CHECK_EQUAL( result["isError"], false );
     BOOST_CHECK_EQUAL( result["structuredContent"]["text"], "hi" );
+}
+
+
+BOOST_AUTO_TEST_CASE( ToolAnnotations )
+{
+    tools.SetHints( TOOL_HINTS::READS, { "echo" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_ONLINE, { "fails" } );
+    BOOST_CHECK_THROW( tools.SetHints( TOOL_HINTS::READS, { "nope" } ), std::logic_error );
+
+    auto server = Make( DirectExecutor() );
+    Call( *server, InitializeRequest() );
+
+    const std::vector<JSON>     out = Call( *server, Request( 2, "tools/list" ) );
+    std::map<std::string, JSON> listed;
+
+    for( const JSON& tool : out.at( 0 )["result"]["tools"] )
+        listed[tool["name"]] = tool;
+
+    const JSON reads{
+        { "readOnlyHint", true }, { "destructiveHint", false }, { "idempotentHint", true }, { "openWorldHint", false }
+    };
+    const JSON changes{
+        { "readOnlyHint", false }, { "destructiveHint", true }, { "idempotentHint", false }, { "openWorldHint", true }
+    };
+
+    BOOST_CHECK_EQUAL( listed["echo"]["annotations"], reads );
+    BOOST_CHECK_EQUAL( listed["fails"]["annotations"], changes );
+    BOOST_CHECK( !listed["wait_cancel"].contains( "annotations" ) );
 }
 
 

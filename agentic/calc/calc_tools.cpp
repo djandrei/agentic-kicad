@@ -877,6 +877,8 @@ void RegisterCalculatorTools( AGENT_SERVICES& aServices )
                                  RunCalculatorPanel( aArgs["calculator"], aArgs.value( "inputs", JSON::object() ) ) );
                      } } );
     }
+
+    tools.SetHints( TOOL_HINTS::READS, { "calc_list", "calc_run" } );
 }
 
 } // namespace AGENTIC

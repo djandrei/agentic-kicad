@@ -427,6 +427,9 @@ void RegisterFootprintLibraryTools( AGENT_SERVICES& aServices )
                                      return RESOURCE_CONTENT{ "kicad://docs/rules-syntax", "text/markdown", rulesHelp(),
                                                               "" };
                                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS,
+                    { "footprint_search", "footprint_info", "model3d_search", "docs_rules_syntax" } );
 }
 
 } // namespace AGENTIC

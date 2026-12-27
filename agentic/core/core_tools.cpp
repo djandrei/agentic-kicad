@@ -865,6 +865,13 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "project_list", "project_info", "log_get", "file_list", "file_read",
+                                         "text_vars_get", "netclasses_get" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "project_create" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "project_open", "project_set", "project_close" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "undo", "redo", "file_write", "file_rename", "file_delete", "batch" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "text_vars_set", "netclasses_set" } );
 }
 
 } // namespace AGENTIC

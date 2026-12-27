@@ -293,6 +293,8 @@ void RegisterSymbolLibraryTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( out );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "symbol_search", "symbol_info" } );
 }
 
 } // namespace AGENTIC

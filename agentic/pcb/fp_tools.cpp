@@ -1256,6 +1256,13 @@ void RegisterFootprintEditorTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( { { "file", project.Files().Relative( file ) } } );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "fp_list", "fp_get", "fp_check", "fp_capture" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "fp_create", "fp_pads_add", "fp_graphic_add" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "fp_export_svg" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "fp_delete" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE,
+                    { "fp_pad_set", "fp_courtyard_set", "fp_field_set", "fp_model_set" } );
 }
 
 } // namespace AGENTIC

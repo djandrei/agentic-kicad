@@ -552,6 +552,10 @@ namespace
 
                          return TOOL_RESULT::Data( out );
                      } } );
+
+        tools.SetHints( TOOL_HINTS::READS, { "cvpcb_list", "cvpcb_candidates" } );
+        tools.SetHints( TOOL_HINTS::CHANGES, { "cvpcb_auto_associate" } );
+        tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "cvpcb_assign" } );
     }
 
 

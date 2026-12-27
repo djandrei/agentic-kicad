@@ -899,6 +899,12 @@ void RegisterSymbolEditorTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( JSON{ { "files", files } } );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "sym_list", "sym_check", "sym_capture" } );
+    tools.SetHints( TOOL_HINTS::ADDS, { "sym_create", "sym_derive", "sym_graphic_add" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "sym_export_svg" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "sym_pins_set", "sym_delete" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "sym_units_set", "sym_field_set" } );
 }
 
 } // namespace AGENTIC

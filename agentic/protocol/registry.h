@@ -23,6 +23,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <set>
@@ -159,6 +160,37 @@ private:
 };
 
 
+/**
+ * What a tool does to the user's data, as MCP tool annotations.  Clients use them to approve
+ * read-only calls without asking and to ask before destructive ones, so when a tool's effect
+ * depends on its arguments the hints describe the worst case.
+ */
+struct TOOL_HINTS
+{
+    bool readOnly = false;
+    bool destructive = true; ///< Changes or removes what exists; false: only adds or generates.
+    bool idempotent = false; ///< Repeating the call with the same arguments changes nothing more.
+    bool openWorld = false;  ///< Reaches the internet.
+
+    JSON ToJson() const;
+
+    /// Changes no project file.  What the server remembers (the current project, what its
+    /// viewers show) does not count.
+    static const TOOL_HINTS READS;
+    static const TOOL_HINTS READS_ONLINE;
+
+    /// Adds items or files, or changes only session state or generated output.
+    static const TOOL_HINTS ADDS;
+    static const TOOL_HINTS ADDS_REPEATABLE;
+    static const TOOL_HINTS ADDS_REPEATABLE_ONLINE;
+
+    /// Changes, replaces or removes existing data (even when undo can restore it).
+    static const TOOL_HINTS CHANGES;
+    static const TOOL_HINTS CHANGES_REPEATABLE;
+    static const TOOL_HINTS CHANGES_ONLINE;
+};
+
+
 struct TOOL_DEF
 {
     std::string name;
@@ -169,6 +201,9 @@ struct TOOL_DEF
     JSON        inputSchema = JSON{ { "type", "object" }, { "properties", JSON::object() } };
 
     std::function<TOOL_RESULT( const JSON& aArgs, TOOL_CONTEXT& aContext )> handler;
+
+    /// Listed as the tool's annotations; every tool but the test hooks sets them.
+    std::optional<TOOL_HINTS> hints = std::nullopt;
 };
 
 
@@ -177,6 +212,9 @@ class TOOL_REGISTRY
 public:
     /// Add a tool; a tool with the same name is replaced.
     void Add( TOOL_DEF aDef );
+
+    /// Set the hints of tools already added.  Throws std::logic_error when one was not.
+    void SetHints( const TOOL_HINTS& aHints, std::initializer_list<const char*> aNames );
 
     const TOOL_DEF* Find( const std::string& aName ) const;
 

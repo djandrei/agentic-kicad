@@ -394,6 +394,9 @@ void RegisterView3dTools( AGENT_SERVICES& aServices )
                      result.structuredContent = info;
                      return result;
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "view3d_camera_get", "view3d_capture" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE, { "view3d_camera_set", "view3d_options" } );
 }
 
 } // namespace AGENTIC

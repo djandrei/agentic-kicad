@@ -404,6 +404,8 @@ void AGENT_HOST::registerCoreTools()
 
                        return TOOL_RESULT::Data( out );
                    } } );
+
+    m_tools.SetHints( TOOL_HINTS::READS, { "version", "status" } );
 }
 
 } // namespace AGENTIC

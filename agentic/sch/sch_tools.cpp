@@ -1427,6 +1427,13 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
 
                      return TOOL_RESULT::Data( result );
                  } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "sch_hierarchy", "sch_query", "sch_nets" } );
+    tools.SetHints( TOOL_HINTS::ADDS,
+                    { "sch_symbol_place", "sch_text_add", "sch_sheet_add", "sch_wire_add", "sch_bus_add", "sch_connect",
+                      "sch_label_add", "sch_no_connect_add", "sch_junction_add" } );
+    tools.SetHints( TOOL_HINTS::CHANGES, { "sch_move", "sch_rotate", "sch_mirror", "sch_delete" } );
+    tools.SetHints( TOOL_HINTS::CHANGES_REPEATABLE, { "sch_symbol_set" } );
 }
 
 } // namespace AGENTIC

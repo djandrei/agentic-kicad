@@ -428,6 +428,9 @@ void RegisterDocsTools( AGENT_SERVICES& aServices, const std::string& aInstructi
                                       "3. Run the library checks, then assign the footprint to the symbol and use "
                                       "it in the design." );
                    } } );
+
+    tools.SetHints( TOOL_HINTS::READS, { "docs_search", "docs_page", "docs_status", "docs_error_codes" } );
+    tools.SetHints( TOOL_HINTS::ADDS_REPEATABLE_ONLINE, { "docs_update" } );
 }
 
 } // namespace AGENTIC
