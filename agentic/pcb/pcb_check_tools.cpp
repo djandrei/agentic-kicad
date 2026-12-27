@@ -184,9 +184,10 @@ namespace
     }
 
 
-    /// Run DRC like kicad-cli pcb drc (spike S0.b); the board's markers are replaced.
+    /// Run DRC like kicad-cli pcb drc (spike S0.b); the board's markers are replaced.  The JSON
+    /// report is also saved to \a aOutput (project-relative) unless that is empty.
     JSON runDrc( AGENT_SERVICES& aServices, AGENT_PROJECT& aProject, BOARD_DOC_SESSION& aSession, bool aRefill,
-                 TOOL_CONTEXT& aContext, bool aAll )
+                 TOOL_CONTEXT& aContext, bool aAll, const std::string& aOutput )
     {
         BOARD& board = aSession.Board();
 
@@ -270,8 +271,9 @@ namespace
         if( !report.WriteJsonReport( wx( file.string() ) ) )
             throw TOOL_ERROR( "Writing the DRC report failed." );
 
-        JSON parsed = JSON::parse( FILE_STORE::ReadFile( file ) );
-        int  errors = 0;
+        const std::string reportText = FILE_STORE::ReadFile( file );
+        JSON              parsed = JSON::parse( reportText );
+        int               errors = 0;
 
         for( const JSON& v : parsed.value( "violations", JSON::array() ) )
             errors += v.value( "severity", "" ) == "error";
@@ -281,6 +283,13 @@ namespace
                   { "unconnected", parsed.value( "unconnected_items", JSON::array() ) } };
         out["violationCount"] = out["violations"].size();
         out["unconnectedCount"] = out["unconnected"].size();
+
+        if( !aOutput.empty() )
+        {
+            FILE_STORE::WriteAtomic( aProject.Files().Resolve( aOutput ), reportText );
+            out["report"] = aOutput;
+        }
+
         return out;
     }
 
@@ -387,15 +396,17 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
     tools.Add( { "pcb_drc",
                  "Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected "
                  "items with their positions and item KIIDs. refillZones (default true) fills zones first and saves "
-                 "the fills. Markers show in the viewer.",
+                 "the fills. Markers show in the viewer. output saves the report to a file.",
                  "pcb",
                  pcbSchema( { { "refillZones", { { "type", "boolean" } } },
-                              { "severity", { { "type", "string" }, { "enum", { "default", "all" } } } } } ),
+                              { "severity", { { "type", "string" }, { "enum", { "default", "all" } } } },
+                              { "output", ReportOutputSchema() } } ),
                  [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                  {
                      AGENT_PROJECT*     project = nullptr;
                      BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
                      const bool         refill = aArgs.value( "refillZones", true );
+                     const std::string  output = ReportOutput( *project, aArgs );
                      JSON               out;
 
                      if( refill )
@@ -405,7 +416,8 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                                                 [&]() -> JSON
                                                 {
                                                     JSON result = runDrc( aServices, *project, s, true, aContext,
-                                                                          aArgs.value( "severity", "" ) == "all" );
+                                                                          aArgs.value( "severity", "" ) == "all",
+                                                                          output );
                                                     s.MarkModified();
                                                     return result;
                                                 } );
@@ -413,7 +425,7 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                      else
                      {
                          out = runDrc( aServices, *project, s, false, aContext,
-                                       aArgs.value( "severity", "" ) == "all" );
+                                       aArgs.value( "severity", "" ) == "all", output );
                      }
 
                      aServices.Observers().Notify(

@@ -212,6 +212,36 @@ JSON WithPageArgs( JSON aProperties )
 }
 
 
+JSON ReportOutputSchema()
+{
+    return { { "type", "string" },
+             { "description", "Also save KiCad's JSON report to this project-relative .json file, replacing it if it "
+                              "exists. It holds the severities the result has." } };
+}
+
+
+std::string ReportOutput( AGENT_PROJECT& aProject, const JSON& aArgs )
+{
+    if( !aArgs.contains( "output" ) )
+        return std::string();
+
+    const std::string output = aArgs["output"].get<std::string>();
+    const fs::path    path = aProject.Files().Resolve( output );
+    const std::string rel = aProject.Files().Relative( path );
+
+    if( path.extension() != ".json" )
+        throw TOOL_ERROR( "The report output must be a .json file; got '" + output + "'." );
+
+    if( rel.rfind( ".agentic/", 0 ) == 0 )
+        throw TOOL_ERROR( "'" + rel + "' is the agent's own state; save the report elsewhere in the project." );
+
+    if( fs::is_directory( path ) )
+        throw TOOL_ERROR( "'" + rel + "' is a folder." );
+
+    return rel;
+}
+
+
 JSON Page( const JSON& aItems, const JSON& aArgs )
 {
     const size_t offset = std::min( aArgs.value( "offset", size_t( 0 ) ), aItems.size() );

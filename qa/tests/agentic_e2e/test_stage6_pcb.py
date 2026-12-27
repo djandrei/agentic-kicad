@@ -160,6 +160,36 @@ def test_drc_matches_kicad_cli( isolated_env, tmp_path ):
         client.close()
 
 
+def test_drc_report_output( isolated_env, tmp_path ):
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=isolated_env )
+
+    try:
+        client.initialize()
+        project = tmp_path / "drc"
+        led_board( client, project )
+        ok( client, "pcb_zone_add", { "net": "GND", "layers": [ "B.Cu" ], "outline": True } )
+        board = project / "drc.kicad_pcb"
+
+        # A refused output stops the call before the zones are filled and saved.
+        before = board.read_text()
+        stage4.check_report_refusals( client, "pcb_drc", project )
+        assert board.read_text() == before
+
+        assert "report" not in ok( client, "pcb_drc", { "refillZones": False } )
+
+        for refill in ( False, True ):
+            output = f"reports/drc-{refill}.json"
+            drc = ok( client, "pcb_drc", { "refillZones": refill, "output": output } )
+            assert drc["report"] == output
+            saved = json.loads( ( project / output ).read_text() )
+            assert saved["source"] == "drc.kicad_pcb"
+            assert saved["violations"] == drc["violations"]
+            assert saved["unconnected_items"] == drc["unconnected"]
+            assert drc["unconnected"]
+    finally:
+        client.close()
+
+
 def test_batch_is_one_step( isolated_env, tmp_path ):
     client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=isolated_env )
 

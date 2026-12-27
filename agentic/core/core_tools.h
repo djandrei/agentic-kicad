@@ -26,6 +26,7 @@
 namespace AGENTIC
 {
 
+class AGENT_PROJECT;
 class AGENT_SERVICES;
 
 /// Project, file, history, log and project-settings tools (stage 2), group "project".
@@ -40,6 +41,17 @@ nlohmann::json WithPageArgs( nlohmann::json aProperties );
 
 /// The page of \a aItems that \a aArgs' offset and limit ask for (list results stay bounded).
 nlohmann::json Page( const nlohmann::json& aItems, const nlohmann::json& aArgs );
+
+/// Schema of the optional "output" argument of the checkers (ERC, DRC).
+nlohmann::json ReportOutputSchema();
+
+/**
+ * The project-relative path in \a aArgs' "output", where a checker saves its JSON report;
+ * empty when not given.  Call it before the check, so a bad path changes nothing.
+ *
+ * @throw TOOL_ERROR when it is outside the project, not a .json file, or the agent's own state.
+ */
+std::string ReportOutput( AGENT_PROJECT& aProject, const nlohmann::json& aArgs );
 
 } // namespace AGENTIC
 

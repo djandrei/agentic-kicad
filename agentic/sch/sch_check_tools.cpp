@@ -375,17 +375,20 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
 
     tools.Add( { "sch_erc",
                  "Run the electrical rules check (as kicad-cli sch erc does) and return the violations: type, "
-                 "severity, description, items (with KIIDs) and positions. Errors first. Markers show in the viewer.",
+                 "severity, description, items (with KIIDs) and positions. Errors first. Markers show in the viewer. "
+                 "output saves the report to a file.",
                  "sch",
                  schSchema( { { "severity",
                                 { { "type", "string" },
                                   { "enum", { "error", "warning", "all" } },
-                                  { "description", "Default: errors and warnings." } } } } ),
+                                  { "description", "Default: errors and warnings." } } },
+                              { "output", ReportOutputSchema() } } ),
                  [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                  {
-                     AGENT_PROJECT*   project = nullptr;
-                     SCH_DOC_SESSION& s = session( aServices, aArgs, &project );
-                     SCHEMATIC&       sch = s.Schematic();
+                     AGENT_PROJECT*    project = nullptr;
+                     SCH_DOC_SESSION&  s = session( aServices, aArgs, &project );
+                     SCHEMATIC&        sch = s.Schematic();
+                     const std::string output = ReportOutput( *project, aArgs );
 
                      activateGlobalSymbolLibraries( *project, sch );
 
@@ -415,7 +418,8 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
                      if( !report.WriteJsonReport( wx( reportFile.string() ) ) )
                          throw TOOL_ERROR( "Writing the ERC report failed." );
 
-                     JSON parsed = JSON::parse( FILE_STORE::ReadFile( reportFile ) );
+                     const std::string reportText = FILE_STORE::ReadFile( reportFile );
+                     JSON              parsed = JSON::parse( reportText );
                      JSON violations = JSON::array();
                      int  errors = 0, warnings = 0;
 
@@ -437,6 +441,12 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
                                        } );
 
                      JSON out{ { "errors", errors }, { "warnings", warnings }, { "violations", violations } };
+
+                     if( !output.empty() )
+                     {
+                         FILE_STORE::WriteAtomic( project->Files().Resolve( output ), reportText );
+                         out["report"] = output;
+                     }
 
                      aServices.Observers().Notify(
                              [&]( SESSION_OBSERVER& aObserver )

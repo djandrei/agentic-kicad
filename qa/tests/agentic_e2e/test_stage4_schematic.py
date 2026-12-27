@@ -166,6 +166,52 @@ def test_erc_matches_kicad_cli_and_undo( isolated_env, tmp_path ):
         client.close()
 
 
+def check_report_refusals( client, tool, project ):
+    """An output the report may not go to is refused before the check runs."""
+    settings = project / ".agentic" / "agentic.json"
+    before = settings.read_bytes() if settings.exists() else None
+
+    for output, message in ( ( str( project / "abs.json" ), "is absolute" ),
+                             ( "../outside.json", "outside the project" ),
+                             ( f"{project.name}.kicad_pro", "must be a .json file" ),
+                             ( "report", "must be a .json file" ),
+                             ( ".agentic/agentic.json", "agent's own state" ),
+                             ( "folder.json", "is a folder" ) ):
+        ( project / "folder.json" ).mkdir( exist_ok=True )
+        assert message in fail( client, tool, { "output": output } ), output
+
+    assert not ( project / "abs.json" ).exists()
+    assert not ( project.parent / "outside.json" ).exists()
+    assert ( settings.read_bytes() if settings.exists() else None ) == before
+
+
+def test_erc_report_output( isolated_env, tmp_path ):
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=isolated_env )
+
+    try:
+        client.initialize()
+        project = tmp_path / "erc"
+        new_project( client, project )
+        ok( client, "sch_symbol_place", { "libId": "Device:R", "position": { "x": 50, "y": 50 } } )
+
+        assert "report" not in ok( client, "sch_erc" )
+
+        for severity in ( "error", "all" ):
+            erc = ok( client, "sch_erc", { "severity": severity, "output": "reports/erc.json" } )
+            assert erc["report"] == "reports/erc.json"
+            saved = json.loads( ( project / "reports" / "erc.json" ).read_text() )
+            assert saved["source"] == "erc.kicad_sch"
+            violations = [ dict( v, sheet=s["path"] ) for s in saved["sheets"] for v in s["violations"] ]
+            assert len( violations ) == len( erc["violations"] )
+            assert all( v in violations for v in erc["violations"] )
+
+        assert erc["violations"]
+        assert os.listdir( project / "reports" ) == [ "erc.json" ]
+        check_report_refusals( client, "sch_erc", project )
+    finally:
+        client.close()
+
+
 def test_editing_tools( isolated_env, tmp_path ):
     client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=isolated_env )
 

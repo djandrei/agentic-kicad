@@ -304,12 +304,13 @@ Use a drawing sheet for the schematic: a project-relative .kicad_wks (made with 
 
 ### `sch_erc`
 
-Run the electrical rules check (as kicad-cli sch erc does) and return the violations: type, severity, description, items (with KIIDs) and positions. Errors first. Markers show in the viewer.
+Run the electrical rules check (as kicad-cli sch erc does) and return the violations: type, severity, description, items (with KIIDs) and positions. Errors first. Markers show in the viewer. output saves the report to a file.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `file` | string |  | Root schematic (project-relative); default the project's schematic. |
 | `force` | boolean |  |  |
+| `output` | string |  | Also save KiCad's JSON report to this project-relative .json file, replacing it if it exists. It holds the severities the result has. |
 | `severity` | error \| warning \| all |  | Default: errors and warnings. |
 
 ### `sch_export`
@@ -834,12 +835,13 @@ Route a differential pair (nets named like USB_P/USB_N or D+/D-) from its two st
 
 ### `pcb_drc`
 
-Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected items with their positions and item KIIDs. refillZones (default true) fills zones first and saves the fills. Markers show in the viewer.
+Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected items with their positions and item KIIDs. refillZones (default true) fills zones first and saves the fills. Markers show in the viewer. output saves the report to a file.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `file` | string |  | Board (project-relative); default the project's board. |
 | `force` | boolean |  |  |
+| `output` | string |  | Also save KiCad's JSON report to this project-relative .json file, replacing it if it exists. It holds the severities the result has. |
 | `refillZones` | boolean |  |  |
 | `severity` | default \| all |  |  |
 
