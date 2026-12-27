@@ -216,7 +216,16 @@ def test_batch_is_one_step( isolated_env, tmp_path ):
             { "tool": "pcb_via_add", "arguments": { "position": { "x": 110, "y": 110 }, "net": "NO_SUCH_NET" } } ] } )
         assert "batch was undone" in text
         assert ok( client, "pcb_query", { "type": "text" } )["total"] == 0
-        assert "cannot be batched" in fail( client, "batch", { "calls": [ { "tool": "undo" } ] } )
+
+        # Project-level tools are refused, and the description says so.
+        description = next( t for t in client.list_tools() if t["name"] == "batch" )["description"]
+
+        for tool, named in ( ( "netclasses_set", "netclasses_set" ), ( "text_vars_set", "text_vars_set" ),
+                             ( "undo", "undo" ), ( "redo", "redo" ), ( "project_set", "project_" ),
+                             ( "file_write", "file_" ), ( "lib_add", "lib_" ), ( "pcm_install", "pcm_" ),
+                             ( "docs_search", "docs_" ) ):
+            assert "cannot be batched" in fail( client, "batch", { "calls": [ { "tool": tool } ] } )
+            assert named in description.split( "cannot be batched" )[1]
     finally:
         client.close()
 

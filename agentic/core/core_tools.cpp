@@ -603,7 +603,9 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
             { "batch",
               "Run several changing calls as one: each {tool, arguments} runs in order, then the documents are "
               "saved once and the whole batch is one undo step. If any call fails, none of the batch's changes "
-              "are kept. Use it for many small edits on a large board or schematic.",
+              "are kept. Use it for many small edits on a large board or schematic. It takes program tools (sch_, "
+              "sym_, pcb_, fp_, ...). Project-level tools cannot be batched: netclasses_set, text_vars_set, undo, "
+              "redo, and the project_, file_, lib_, pcm_ and docs_ tools.",
               "project",
               ProjectToolSchema(
                       { { "calls",
