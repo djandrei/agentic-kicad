@@ -42,8 +42,10 @@
 #include <exporters/gendrill_excellon_writer.h>
 #include <exporters/gerber_jobfile_writer.h>
 #include <exporters/place_file_exporter.h>
+#include <exporters/step/exporter_step.h>
 #include <footprint.h>
 #include <pad.h>
+#include <pcb_3d_body.h>
 #include <pcb_marker.h>
 #include <pcb_plot_params.h>
 #include <pcb_track.h>
@@ -63,6 +65,7 @@
 #include <wx/image.h>
 #include <wx/mstream.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -153,6 +156,69 @@ namespace
 
         fs::create_directories( dir );
         return dir;
+    }
+
+
+    /**
+     * Passes the warnings and errors of a STEP export on, and remembers whether the file was
+     * written: EXPORTER_STEP::Export() also returns false for a file that only lacks a model.
+     */
+    class STEP_REPORTER : public REPORTER
+    {
+    public:
+        explicit STEP_REPORTER( REPORTER& aTarget ) :
+                m_target( aTarget )
+        {
+        }
+
+        REPORTER& Report( const wxString& aText, SEVERITY aSeverity = RPT_SEVERITY_UNDEFINED ) override
+        {
+            REPORTER::Report( aText, aSeverity );
+
+            if( aSeverity == RPT_SEVERITY_WARNING || aSeverity == RPT_SEVERITY_ERROR )
+                m_target.Report( aText.Strip( wxString::both ), aSeverity );
+
+            return *this;
+        }
+
+        bool HasMessage() const override { return HasMessageOfSeverity( ~0 ); }
+
+        /// The exporter reports the file it created, and nothing else, as an action.
+        bool FileWritten() const { return HasMessageOfSeverity( RPT_SEVERITY_ACTION ); }
+
+    private:
+        REPORTER& m_target;
+    };
+
+
+    /// Write the board and its components' 3D models as a STEP file, with kicad-cli's defaults.
+    JSON exportStep( BOARD& aBoard, const wxString& aFile, REPORTER& aReporter )
+    {
+        STEP_REPORTER reporter( aReporter );
+        EXPORTER_STEP exporter( &aBoard, EXPORTER_STEP_PARAMS(), &reporter );
+        exporter.m_outputFile = aFile;
+        exporter.Export();
+
+        if( !reporter.FileWritten() )
+            throw TOOL_ERROR( "The STEP export failed; no file was written." );
+
+        // KiCad says nothing about footprints that have no model to begin with.
+        JSON withoutModel = JSON::array();
+
+        for( FOOTPRINT* fp : aBoard.Footprints() )
+        {
+            const bool hasModel = std::any_of( fp->Models().begin(), fp->Models().end(),
+                                               []( const FP_3DMODEL& aModel )
+                                               {
+                                                   return aModel.m_Show && !aModel.m_Filename.empty();
+                                               } );
+
+            if( !hasModel && !( fp->HasBody() && fp->GetBody()->GetExtruded()->m_show ) )
+                withoutModel.push_back( utf8( fp->GetReference() ) );
+        }
+
+        return JSON{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) },
+                     { "withoutModel", withoutModel } };
     }
 
 
@@ -605,24 +671,33 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
             { "pcb_export",
               "Export fabrication and documentation files into a project folder (default output/): gerbers (with "
               "a job file), drill (Excellon, with map), position (CSV), ipcd356, pdf, svg or dxf (layers). Zones "
-              "should be filled first (pcb_zones_fill or pcb_drc).",
+              "should be filled first (pcb_zones_fill or pcb_drc). step is the 3D board with its components' models "
+              "(no copper or silkscreen; mm from the page origin, y up) for mechanical CAD: complete is false when "
+              "messages name models that are missing or other problems, withoutModel lists footprints that have no "
+              "3D model. step can take minutes on a big board and cannot be cancelled.",
               "pcb",
-              pcbSchema( { { "format",
-                             { { "type", "string" },
-                               { "enum", { "gerbers", "drill", "position", "ipcd356", "pdf", "svg", "dxf" } } } },
-                           { "output", { { "type", "string" } } },
-                           { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } } },
-                         { "format" } ),
+              pcbSchema(
+                      { { "format",
+                          { { "type", "string" },
+                            { "enum", { "gerbers", "drill", "position", "ipcd356", "pdf", "svg", "dxf", "step" } } } },
+                        { "output", { { "type", "string" } } },
+                        { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } } },
+                      { "format" } ),
               [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
               {
                   AGENT_PROJECT*        project = nullptr;
                   BOARD_DOC_SESSION&    s = session( aServices, aArgs, &project );
                   BOARD&                board = s.Board();
                   const std::string     format = aArgs["format"];
+
+                  if( format == "step" && aArgs.contains( "layers" ) )
+                      throw TOOL_ERROR( "step takes no layers: it is the 3D board with its components." );
+
                   const fs::path        dir = outputDir( *project, aArgs );
                   const wxString        outDir = wx( dir.string() ) + wxFileName::GetPathSeparator();
                   REPORTER&             reporter = aServices.Reporter();
                   std::vector<wxString> files;
+                  JSON                  result = JSON::object();
 
                   if( format == "gerbers" )
                   {
@@ -698,6 +773,12 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
 
                       files.push_back( wx( file.string() ) );
                   }
+                  else if( format == "step" )
+                  {
+                      const wxString file = wx( ( dir / ( project->Name() + ".step" ) ).string() );
+                      result = exportStep( board, file, reporter );
+                      files.push_back( file );
+                  }
                   else
                   {
                       const PLOT_FORMAT plotFormat = format == "pdf"   ? PLOT_FORMAT::PDF
@@ -737,7 +818,8 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                               aObserver.OnFilesChanged( *project );
                           } );
 
-                  return TOOL_RESULT::Data( JSON{ { "files", list } } );
+                  result["files"] = list;
+                  return TOOL_RESULT::Data( result );
               } } );
 
     tools.Add( { "pcb_title_block_get", "The board's title block: title, date, revision, company, comments.", "pcb",

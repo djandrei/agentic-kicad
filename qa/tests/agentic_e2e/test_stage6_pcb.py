@@ -25,6 +25,7 @@ KiCad's Gerber reader accepts.
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -287,3 +288,63 @@ def test_pcb_viewer( isolated_env, tmp_path ):
         assert "1 unrouted" in viewers["pcb"]["unrouted"]
     finally:
         stop( proc )
+
+
+def test_step_export( isolated_env, tmp_path ):
+    """The board as STEP: what is missing is reported, and only a missing file is an error."""
+    models = tmp_path / "models" / "Resistor_SMD.3dshapes"
+    models.mkdir( parents=True )
+    env = dict( isolated_env, KICAD8_3DMODEL_DIR=str( tmp_path / "models" ) )
+    client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=env )
+
+    try:
+        client.initialize()
+        project = tmp_path / "led"
+        led_board( client, project )
+        step = project / "output" / "led.step"
+
+        assert "layers" in fail( client, "pcb_export", { "format": "step", "layers": [ "F.Cu" ] } )
+        assert not step.exists()
+
+        # No model files: the board alone, and a message for each part.
+        bare = ok( client, "pcb_export", { "format": "step" } )
+        assert bare["files"] == [ "output/led.step" ]
+        assert bare["complete"] is False and bare["withoutModel"] == []
+        missing = [ m["text"] for m in bare["messages"] if "File not found" in m["text"] ]
+        assert sorted( m.split( "3D model for " )[1].split( "." )[0] for m in missing ) == [ "D1", "R1" ]
+        board = step.read_text()
+        assert board.startswith( "ISO-10303-21;" ) and "'R1'" not in board
+
+        # In mm from the page origin with Y up: the outline is x 100 to 130, y 100 to 120 on the board.
+        assert "SI_UNIT(.MILLI.,.METRE.)" in board
+        points = re.findall( r"CARTESIAN_POINT\('',\(([^,()]+),([^,()]+),[^,()]+\)\)", board )
+        assert { round( float( x ) ) for x, _ in points } >= { 100, 130 }
+        assert { round( float( y ) ) for _, y in points } >= { -100, -120 }
+
+        # The footprint names a .wrl, for which KiCad takes the .step next to it; any STEP file will do.
+        ( models / "R_0603_1608Metric.wrl" ).write_text( "#VRML V2.0 utf8\n" )
+        ( models / "R_0603_1608Metric.step" ).write_text( board )
+        full = ok( client, "pcb_export", { "format": "step" } )
+        assert full["complete"] is True and "messages" not in full, full
+        assert "'R1'" in step.read_text() and "'D1'" in step.read_text()
+
+        # A model that cannot be read leaves a gap; the file is still written.
+        ( models / "R_0603_1608Metric.step" ).write_text( "not a STEP file" )
+        step.unlink()
+        broken = ok( client, "pcb_export", { "format": "step" } )
+        assert broken["complete"] is False and broken["messages"]
+        assert step.read_text().startswith( "ISO-10303-21;" )
+
+        # A footprint that never had a model.
+        ok( client, "lib_create", { "type": "footprint", "name": "Fps" } )
+        ok( client, "fp_create", { "library": "Fps", "name": "BARE" } )
+        ok( client, "pcb_footprint_place", { "footprint": "Fps:BARE", "reference": "H1",
+                                             "position": { "x": 105, "y": 105 } } )
+        assert ok( client, "pcb_export", { "format": "step" } )["withoutModel"] == [ "H1" ]
+
+        # Nothing can be written where the file's name is a folder.
+        step.unlink()
+        step.mkdir()
+        assert "no file was written" in fail( client, "pcb_export", { "format": "step" } )
+    finally:
+        client.close()

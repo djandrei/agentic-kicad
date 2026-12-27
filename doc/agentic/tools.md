@@ -1003,13 +1003,13 @@ Effect: not destructive, repeatable.
 
 ### `pcb_export`
 
-Export fabrication and documentation files into a project folder (default output/): gerbers (with a job file), drill (Excellon, with map), position (CSV), ipcd356, pdf, svg or dxf (layers). Zones should be filled first (pcb_zones_fill or pcb_drc).
+Export fabrication and documentation files into a project folder (default output/): gerbers (with a job file), drill (Excellon, with map), position (CSV), ipcd356, pdf, svg or dxf (layers). Zones should be filled first (pcb_zones_fill or pcb_drc). step is the 3D board with its components' models (no copper or silkscreen; mm from the page origin, y up) for mechanical CAD: complete is false when messages name models that are missing or other problems, withoutModel lists footprints that have no 3D model. step can take minutes on a big board and cannot be cancelled.
 
 Effect: not destructive, repeatable.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `format` | gerbers \| drill \| position \| ipcd356 \| pdf \| svg \| dxf | yes |  |
+| `format` | gerbers \| drill \| position \| ipcd356 \| pdf \| svg \| dxf \| step | yes |  |
 | `file` | string |  | Board (project-relative); default the project's board. |
 | `force` | boolean |  |  |
 | `layers` | array |  |  |
