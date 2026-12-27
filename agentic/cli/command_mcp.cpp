@@ -47,6 +47,7 @@
 #define ARG_STDIO "--stdio"
 #define ARG_PORT "--port"
 #define ARG_PROJECT "--project"
+#define ARG_PROJECT_ROOT "--project-root"
 #define ARG_TOKEN_FILE "--token-file"
 
 
@@ -134,6 +135,11 @@ CLI::MCP_COMMAND::MCP_COMMAND() :
             .help( UTF8STDSTR( _( "Project folder to open at start" ) ) )
             .metavar( "DIR" );
 
+    m_argParser.add_argument( ARG_PROJECT_ROOT )
+            .default_value( std::string() )
+            .help( UTF8STDSTR( _( "Refuse to open or create projects outside this folder" ) ) )
+            .metavar( "DIR" );
+
     m_argParser.add_argument( ARG_TOKEN_FILE )
             .default_value( std::string() )
             .help( UTF8STDSTR( _( "With --port: write the bearer token to this file (owner-only) "
@@ -215,6 +221,20 @@ int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
 
     AGENTIC::MAIN_QUEUE queue;
     AGENTIC::AGENT_HOST host( AGENTIC::AGENT_HOST::MODE::HEADLESS, &aKiway, queue.Executor() );
+
+    // An empty value (an unset variable in a launch script) is an error, not "no root".
+    if( m_argParser.is_used( ARG_PROJECT_ROOT ) )
+    {
+        try
+        {
+            host.Sessions().SetProjectRoot( m_argParser.get<std::string>( ARG_PROJECT_ROOT ) );
+        }
+        catch( const std::exception& e )
+        {
+            wxFprintf( stderr, "%s\n", e.what() );
+            return EXIT_CODES::ERR_ARGS;
+        }
+    }
 
     const std::string project = m_argParser.get<std::string>( ARG_PROJECT );
 

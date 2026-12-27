@@ -50,6 +50,16 @@ public:
     ~SESSION_MANAGER();
 
     /**
+     * Confine Open() and Create() to projects in \a aRoot and below, symlinks followed.
+     *
+     * @throw TOOL_ERROR when \a aRoot is not an existing directory.
+     */
+    void SetProjectRoot( const std::filesystem::path& aRoot );
+
+    /// The folder projects are confined to; empty when they may be anywhere.
+    const std::filesystem::path& ProjectRoot() const { return m_projectRoot; }
+
+    /**
      * Open the project in \a aPath (a folder holding one .kicad_pro, or the .kicad_pro
      * itself) and make it current.  An open project is returned as is.
      */
@@ -83,10 +93,14 @@ private:
      */
     void activate( AGENT_PROJECT* aProject );
 
+    /// @throw TOOL_ERROR when \a aPath, symlinks followed, is outside the project root (if set).
+    void checkInsideProjectRoot( const std::filesystem::path& aPath ) const;
+
     OBSERVERS&                                  m_observers;
     AGENT_PROJECT::ADAPTER_FACTORIES            m_adapterFactories;
     std::vector<std::unique_ptr<AGENT_PROJECT>> m_projects;
     AGENT_PROJECT*                              m_current = nullptr;
+    std::filesystem::path                       m_projectRoot;
 };
 
 } // namespace AGENTIC

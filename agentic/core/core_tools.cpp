@@ -237,7 +237,8 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
     tools.Add(
             { "project_open",
               "Open a KiCad project: a folder holding a .kicad_pro, or the .kicad_pro itself (absolute path). It "
-              "becomes the current project. Opening an open project makes it current.",
+              "becomes the current project. Opening an open project makes it current. If status shows a projectRoot, "
+              "the project must be in that folder or below.",
               "project",
               JSON{ { "type", "object" },
                     { "properties",
@@ -256,7 +257,8 @@ void RegisterProjectTools( AGENT_SERVICES& aServices )
     tools.Add(
             { "project_create",
               "Create a new KiCad project: makes the folder (absolute path) if needed and writes <name>.kicad_pro. "
-              "Fails if the folder already holds a project. The new project becomes current.",
+              "Fails if the folder already holds a project. The new project becomes current. If status shows a "
+              "projectRoot, the folder must be that folder or below it.",
               "project",
               JSON{ { "type", "object" },
                     { "properties",

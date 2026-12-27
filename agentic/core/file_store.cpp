@@ -47,13 +47,6 @@ namespace fs = std::filesystem;
 namespace
 {
 
-    bool isUnder( const fs::path& aPath, const fs::path& aRoot )
-    {
-        auto [rootEnd, pathIt] = std::mismatch( aRoot.begin(), aRoot.end(), aPath.begin(), aPath.end() );
-        return rootEnd == aRoot.end();
-    }
-
-
     std::string extensionOf( const std::string& aRelative )
     {
         const size_t slash = aRelative.find_last_of( '/' );
@@ -111,6 +104,13 @@ FILE_STORE::FILE_STORE( const fs::path& aRoot )
 }
 
 
+bool FILE_STORE::IsUnder( const fs::path& aPath, const fs::path& aRoot )
+{
+    auto [rootEnd, pathIt] = std::mismatch( aRoot.begin(), aRoot.end(), aPath.begin(), aPath.end() );
+    return rootEnd == aRoot.end();
+}
+
+
 fs::path FILE_STORE::Resolve( const std::string& aRelative ) const
 {
     const fs::path relative( aRelative );
@@ -124,7 +124,7 @@ fs::path FILE_STORE::Resolve( const std::string& aRelative ) const
     if( ec )
         throw TOOL_ERROR( "Cannot resolve '" + aRelative + "': " + ec.message() );
 
-    if( !isUnder( resolved, m_root ) )
+    if( !IsUnder( resolved, m_root ) )
         throw TOOL_ERROR( "'" + aRelative
                           + "' is outside the project folder. Tools can only reach files "
                             "inside the project." );

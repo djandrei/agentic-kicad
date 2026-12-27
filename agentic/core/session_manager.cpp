@@ -18,6 +18,7 @@
  */
 
 
+#include <agentic/core/file_store.h>
 #include <agentic/core/session_manager.h>
 #include <agentic/protocol/registry.h>
 
@@ -43,6 +44,34 @@ SESSION_MANAGER::~SESSION_MANAGER()
 }
 
 
+void SESSION_MANAGER::SetProjectRoot( const fs::path& aRoot )
+{
+    std::error_code ec;
+    const fs::path  root = fs::canonical( aRoot, ec );
+
+    if( ec || !fs::is_directory( root ) )
+        throw TOOL_ERROR( "The project root '" + aRoot.string() + "' does not exist or is not a folder." );
+
+    m_projectRoot = root;
+}
+
+
+void SESSION_MANAGER::checkInsideProjectRoot( const fs::path& aPath ) const
+{
+    if( m_projectRoot.empty() )
+        return;
+
+    std::error_code ec;
+    const fs::path  path = fs::weakly_canonical( aPath, ec );
+
+    if( ec || !FILE_STORE::IsUnder( path, m_projectRoot ) )
+    {
+        throw TOOL_ERROR( "Projects must be inside " + m_projectRoot.string() + "; " + aPath.string()
+                          + " is not. Use that folder or one below it." );
+    }
+}
+
+
 AGENT_PROJECT& SESSION_MANAGER::Open( const fs::path& aPath, bool aForce )
 {
     std::error_code ec;
@@ -50,6 +79,8 @@ AGENT_PROJECT& SESSION_MANAGER::Open( const fs::path& aPath, bool aForce )
 
     if( ec || path.empty() )
         throw TOOL_ERROR( "Cannot resolve the path " + aPath.string() + "." );
+
+    checkInsideProjectRoot( path );
 
     fs::path proFile;
 
@@ -70,6 +101,9 @@ AGENT_PROJECT& SESSION_MANAGER::Open( const fs::path& aPath, bool aForce )
             throw TOOL_ERROR( "Several .kicad_pro files in " + path.string() + "; give the one to open." );
 
         proFile = found.front();
+
+        // The file may be a symlink out of the folder.
+        checkInsideProjectRoot( proFile );
     }
     else if( path.extension() == ".kicad_pro" && fs::exists( path ) )
     {
@@ -111,6 +145,8 @@ AGENT_PROJECT& SESSION_MANAGER::Create( const fs::path& aFolder, const std::stri
 
     if( ec || folder.empty() || !folder.is_absolute() )
         throw TOOL_ERROR( "project_create needs an absolute folder path; got " + aFolder.string() + "." );
+
+    checkInsideProjectRoot( folder );
 
     const std::string name = aName.empty() ? folder.filename().string() : aName;
 

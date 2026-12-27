@@ -57,6 +57,9 @@ public:
     /// The root-relative form of an absolute path inside the root, with '/' separators.
     std::string Relative( const std::filesystem::path& aAbsolute ) const;
 
+    /// True when \a aPath is \a aRoot or below it; both are canonical absolute paths.
+    static bool IsUnder( const std::filesystem::path& aPath, const std::filesystem::path& aRoot );
+
     /// KiCad design and settings files: readable, but written only by structured tools.
     static bool IsDesignFile( const std::string& aRelative );
 

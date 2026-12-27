@@ -52,8 +52,16 @@ complete in one step, so waiting for it is a readiness check. `--token-file` is 
 with `--stdio`, and applies to `kicad-cli mcp` only, not to the viewer mode.
 
 ```bash
-kicad-cli mcp --port 7646 --project /work/project --token-file /run/session/token
+kicad-cli mcp --port 7646 --project-root /work/project --project /work/project \
+    --token-file /run/session/token
 ```
+
+`--project-root DIR` (`kicad-cli mcp` only, HTTP or stdio) makes `project_open` and
+`project_create` refuse projects outside `DIR`, symlinks followed. Use it when only that
+folder is kept. The server does not start when `DIR` is not an existing folder, or when
+`--project` is outside it; `status` reports the folder as `projectRoot`. It limits where
+projects can be, and is not a sandbox: a project's library tables can still name files
+elsewhere. Releases up to 2026.12.3 do not have the option and refuse to start with it.
 
 ### Access tokens in viewer mode
 

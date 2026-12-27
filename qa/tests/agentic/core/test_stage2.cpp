@@ -648,3 +648,79 @@ BOOST_AUTO_TEST_CASE( ForwardsProgressAndCancel )
 
 
 BOOST_AUTO_TEST_SUITE_END()
+
+
+BOOST_AUTO_TEST_SUITE( AgenticProjectRoot )
+
+
+BOOST_FIXTURE_TEST_CASE( ConfinesOpenAndCreate, HOST_FIXTURE )
+{
+    const fs::path base = freshDir( "project-root" );
+    const fs::path root = base / "project";
+    const fs::path sibling = base / "project-x"; // The root's name is a prefix of this one.
+    const fs::path outside = base / "outside";
+    fs::create_directories( root );
+
+    // Without a root, a project may be anywhere.
+    BOOST_CHECK( !Ok( "status" ).contains( "projectRoot" ) );
+    Ok( "project_create", { { "path", outside.string() } } );
+    Ok( "project_close" );
+
+    host.Sessions().SetProjectRoot( root );
+    BOOST_CHECK_EQUAL( Ok( "status" )["projectRoot"].get<std::string>(), root.string() );
+
+    auto refused = [&]( const std::string& aTool, const fs::path& aPath )
+    {
+        const std::string text = Fail( aTool, { { "path", aPath.string() } } );
+        BOOST_CHECK_MESSAGE( text.find( "Projects must be inside " + root.string() ) != std::string::npos, text );
+    };
+
+    refused( "project_create", sibling );
+    refused( "project_create", root / ".." / "project-x" );
+    refused( "project_create", base );
+    BOOST_CHECK( !fs::exists( sibling ) );
+
+    refused( "project_open", outside );
+    refused( "project_open", outside / "outside.kicad_pro" );
+
+    // Symlinks out of the root: a folder, and a project file in a folder that is inside.
+    fs::create_directory_symlink( outside, root / "link" );
+    refused( "project_open", root / "link" );
+    refused( "project_create", root / "link" / "new" );
+    BOOST_CHECK( !fs::exists( outside / "new" ) );
+
+    fs::create_directories( root / "linked-file" );
+    fs::create_symlink( outside / "outside.kicad_pro", root / "linked-file" / "p.kicad_pro" );
+    refused( "project_open", root / "linked-file" );
+    refused( "project_open", root / "linked-file" / "p.kicad_pro" );
+
+    BOOST_CHECK( Ok( "project_list" )["projects"].empty() );
+
+    // The root itself and folders below it.
+    Ok( "project_create", { { "path", root.string() } } );
+    Ok( "project_create", { { "path", ( root / "a" / "b" ).string() } } );
+    Ok( "project_close" );
+    Ok( "project_open", { { "path", ( root / "a" / "b" ).string() } } );
+}
+
+
+BOOST_FIXTURE_TEST_CASE( RootMustBeAFolder, HOST_FIXTURE )
+{
+    const fs::path base = freshDir( "bad-root" );
+    writeFile( base / "file", "x" );
+
+    BOOST_CHECK_THROW( host.Sessions().SetProjectRoot( base / "missing" ), TOOL_ERROR );
+    BOOST_CHECK_THROW( host.Sessions().SetProjectRoot( base / "file" ), TOOL_ERROR );
+    BOOST_CHECK_THROW( host.Sessions().SetProjectRoot( "" ), TOOL_ERROR );
+    BOOST_CHECK( !fs::exists( base / "missing" ) );
+
+    // A root given through a symlink confines to its target.
+    fs::create_directories( base / "real" );
+    fs::create_directory_symlink( base / "real", base / "alias" );
+    host.Sessions().SetProjectRoot( base / "alias" );
+    Ok( "project_create", { { "path", ( base / "alias" / "p" ).string() } } );
+    BOOST_CHECK( fs::exists( base / "real" / "p" / "p.kicad_pro" ) );
+}
+
+
+BOOST_AUTO_TEST_SUITE_END()

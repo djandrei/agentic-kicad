@@ -24,6 +24,7 @@ tool).
 """
 
 import os
+import subprocess
 import sys
 
 import pytest
@@ -76,6 +77,49 @@ def test_headless_files_and_undo( isolated_env, fixture_project ):
         assert [ r["tool"] for r in calls ][:2] == [ "project_info", "file_write" ]
     finally:
         assert client.close() == 0
+
+
+def test_project_root_refuses_a_sibling_folder( isolated_env, fixture_project ):
+    """A host keeps only its project folder: work done in a folder next to it would be lost."""
+    project = fixture_project( "basic" )
+    sibling = project.parent / "sibling"
+    proc, url, token = start_http_server( [ KICAD_CLI, "mcp", "--port", "0", "--project-root", str( project ),
+                                            "--project", str( project ) ], isolated_env )
+
+    try:
+        client = HttpClient( url, token )
+        client.initialize()
+        assert ok( client, "status" )["projectRoot"] == str( project )
+
+        text = fail( client, "project_create", { "path": str( sibling ), "name": "sibling" } )
+        assert f"Projects must be inside {project}" in text
+        assert not sibling.exists()
+        assert ok( client, "project_info" )["name"] == "basic"
+
+        ok( client, "project_create", { "path": str( project / "sub" ) } )
+        assert ( project / "sub" / "sub.kicad_pro" ).exists()
+    finally:
+        stop( proc )
+
+
+def test_project_root_startup_errors( isolated_env, fixture_project, tmp_path ):
+    project = fixture_project( "basic" )
+    other = tmp_path / "other-root"
+    other.mkdir()
+    token_file = tmp_path / "token"
+
+    for args, message in ( ( [ "--project-root", str( tmp_path / "missing" ) ], "does not exist" ),
+                           ( [ "--project-root", "" ], "does not exist" ),
+                           ( [ "--project-root", str( other ), "--project", str( project ) ],
+                             "Projects must be inside" ) ):
+        done = subprocess.run( [ KICAD_CLI, "mcp", "--port", "0", "--token-file", str( token_file ), *args ],
+                               env=isolated_env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               timeout=60 )
+        assert done.returncode > 0, args
+        assert message in done.stderr, done.stderr
+        assert not token_file.exists()
+
+    assert not ( tmp_path / "missing" ).exists()
 
 
 @pytest.mark.skipif( not os.environ.get( "DISPLAY" ), reason="needs a display (run under xvfb-run)" )

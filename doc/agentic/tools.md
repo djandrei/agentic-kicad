@@ -120,7 +120,7 @@ Close a project: its documents are already saved (every call saves), so this onl
 
 ### `project_create`
 
-Create a new KiCad project: makes the folder (absolute path) if needed and writes <name>.kicad_pro. Fails if the folder already holds a project. The new project becomes current.
+Create a new KiCad project: makes the folder (absolute path) if needed and writes <name>.kicad_pro. Fails if the folder already holds a project. The new project becomes current. If status shows a projectRoot, the folder must be that folder or below it.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -137,7 +137,7 @@ The open projects, and which one is current.
 
 ### `project_open`
 
-Open a KiCad project: a folder holding a .kicad_pro, or the .kicad_pro itself (absolute path). It becomes the current project. Opening an open project makes it current.
+Open a KiCad project: a folder holding a .kicad_pro, or the .kicad_pro itself (absolute path). It becomes the current project. Opening an open project makes it current. If status shows a projectRoot, the project must be in that folder or below.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -162,7 +162,7 @@ Redo the last undone change. Any new change clears what can be redone.
 
 ### `status`
 
-State of the server: mode (headless or viewer), whether the person watching paused the agent, the open projects, the connected client, the KiCad programs available and the capabilities switched off at launch (capabilitiesOff).
+State of the server: mode (headless or viewer), whether the person watching paused the agent, the open projects, the connected client, the KiCad programs available, the capabilities switched off at launch (capabilitiesOff) and, when the server was started with one, the folder projects must be in (projectRoot).
 
 ### `symbol_info`
 

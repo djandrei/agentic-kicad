@@ -360,8 +360,9 @@ void AGENT_HOST::registerCoreTools()
 
     m_tools.Add( { "status",
                    "State of the server: mode (headless or viewer), whether the person watching paused "
-                   "the agent, the open projects, the connected client, the KiCad programs available and "
-                   "the capabilities switched off at launch (capabilitiesOff).",
+                   "the agent, the open projects, the connected client, the KiCad programs available, "
+                   "the capabilities switched off at launch (capabilitiesOff) and, when the server was "
+                   "started with one, the folder projects must be in (projectRoot).",
                    "project", EMPTY_OBJECT_SCHEMA, [this]( const JSON&, TOOL_CONTEXT& )
                    {
                        JSON providers = JSON::array();
@@ -394,6 +395,9 @@ void AGENT_HOST::registerCoreTools()
                                  { "client", m_server->ClientName() },
                                  { "providers", providers },
                                  { "capabilitiesOff", m_capabilitiesOff } };
+
+                       if( !m_sessions.ProjectRoot().empty() )
+                           out["projectRoot"] = m_sessions.ProjectRoot().string();
 
                        for( const auto& [name, status] : m_services.Status() )
                            out[name] = status();
