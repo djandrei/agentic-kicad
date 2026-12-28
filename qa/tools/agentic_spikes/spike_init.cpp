@@ -42,8 +42,7 @@ bool SpikeInit( int aArgc, char** aArgv )
     // Count asserts and print only the first: the default console handler prints a call stack
     // for each one, which would dominate the timings.
     wxSetAssertHandler(
-            []( const wxString& aFile, int aLine, const wxString& aFunc, const wxString& aCond,
-                const wxString& aMsg )
+            []( const wxString& aFile, int aLine, const wxString& aFunc, const wxString& aCond, const wxString& aMsg )
             {
                 if( g_spikeAsserts++ == 0 )
                 {
@@ -75,11 +74,10 @@ bool SpikeInitGui( int aArgc, char** aArgv )
 
     // An assert in a GUI program opens a modal dialog and blocks the spike: print and go on.
     wxSetAssertHandler(
-            []( const wxString& aFile, int aLine, const wxString& aFunc, const wxString& aCond,
-                const wxString& aMsg )
+            []( const wxString& aFile, int aLine, const wxString& aFunc, const wxString& aCond, const wxString& aMsg )
             {
-                std::fprintf( stderr, "ASSERT %s:%d %s: %s %s\n", aFile.ToUTF8().data(), aLine,
-                              aFunc.ToUTF8().data(), aCond.ToUTF8().data(), aMsg.ToUTF8().data() );
+                std::fprintf( stderr, "ASSERT %s:%d %s: %s %s\n", aFile.ToUTF8().data(), aLine, aFunc.ToUTF8().data(),
+                              aCond.ToUTF8().data(), aMsg.ToUTF8().data() );
             } );
 
     wxInitAllImageHandlers();

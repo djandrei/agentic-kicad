@@ -105,8 +105,8 @@ int main( int argc, char** argv )
     const int      reps = argc > 2 ? std::atoi( argv[2] ) : 3;
     const wxString path = rootFile.GetFullPath();
 
-    double     t = SpikeNowMs();
-    SCHEMATIC* schematic = EESCHEMA_HELPERS::LoadSchematic( path, true, false );
+    double       t = SpikeNowMs();
+    SCHEMATIC*   schematic = EESCHEMA_HELPERS::LoadSchematic( path, true, false );
     const double firstLoad = SpikeNowMs() - t;
 
     if( !schematic )
@@ -119,22 +119,22 @@ int main( int argc, char** argv )
     SCH_SCREENS screens( schematic->Root() );
     double      totalMb = 0;
 
-    size_t      sheetFiles = 0;
+    size_t sheetFiles = 0;
 
     for( size_t i = 0; i < screens.GetCount(); i++ )
     {
         wxFileName fn( screens.GetScreen( i )->GetFileName() );
 
         if( fn.GetFullName().IsEmpty() )
-            continue;  // the virtual root screen has no file
+            continue; // the virtual root screen has no file
 
         sheetFiles++;
         totalMb += fn.GetSize().ToDouble() / 1e6;
     }
 
     std::printf( "file %s\n", path.ToUTF8().data() );
-    std::printf( "sheet_files %zu sheet_instances %zu total_mb %.1f\n", sheetFiles,
-                 schematic->Hierarchy().size(), totalMb );
+    std::printf( "sheet_files %zu sheet_instances %zu total_mb %.1f\n", sheetFiles, schematic->Hierarchy().size(),
+                 totalMb );
     std::printf( "first_load_ms %.0f\n", firstLoad );
 
     std::vector<double> saveMs, sheetMs, reloadMs;
@@ -162,12 +162,12 @@ int main( int argc, char** argv )
             return 1;
         }
 
-        std::printf( "rep %d save_all_ms %.0f slowest_sheet_ms %.0f reload_ms %.0f\n", i,
-                     saveMs.back(), sheetMs.back(), reloadMs.back() );
+        std::printf( "rep %d save_all_ms %.0f slowest_sheet_ms %.0f reload_ms %.0f\n", i, saveMs.back(), sheetMs.back(),
+                     reloadMs.back() );
     }
 
-    std::printf( "median save_all_ms %.0f slowest_sheet_ms %.0f reload_ms %.0f\n", median( saveMs ),
-                 median( sheetMs ), median( reloadMs ) );
+    std::printf( "median save_all_ms %.0f slowest_sheet_ms %.0f reload_ms %.0f\n", median( saveMs ), median( sheetMs ),
+                 median( reloadMs ) );
     std::printf( "peak_rss_mb %ld\n", peakRssMb() );
     std::printf( "asserts %d\n", g_spikeAsserts );
 

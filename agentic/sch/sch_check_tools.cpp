@@ -400,7 +400,7 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
                      AGENT_PROGRESS_REPORTER progress( aContext, aServices.ProgressSink() );
                      ERC_TESTER              tester( &sch );
                      loadDrawingSheet( sch );
-                     auto                    sheet = drawingSheetProxy( sch );
+                     auto sheet = drawingSheetProxy( sch );
                      tester.RunTests( sheet.get(), nullptr, nullptr, &sch.Project(), &progress );
 
                      auto              markers = std::make_shared<SHEETLIST_ERC_ITEMS_PROVIDER>( &sch );
@@ -420,8 +420,8 @@ void RegisterSchCheckTools( AGENT_SERVICES& aServices )
 
                      const std::string reportText = FILE_STORE::ReadFile( reportFile );
                      JSON              parsed = JSON::parse( reportText );
-                     JSON violations = JSON::array();
-                     int  errors = 0, warnings = 0;
+                     JSON              violations = JSON::array();
+                     int               errors = 0, warnings = 0;
 
                      for( const JSON& sheetJson : parsed.value( "sheets", JSON::array() ) )
                      {

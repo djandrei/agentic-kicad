@@ -571,17 +571,17 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                          out = project->Mutate( "pcb_drc", aArgs.value( "force", false ),
                                                 [&]() -> JSON
                                                 {
-                                                    JSON result = runDrc( aServices, *project, s, true, aContext,
-                                                                          aArgs.value( "severity", "" ) == "all",
-                                                                          output );
+                                                    JSON result =
+                                                            runDrc( aServices, *project, s, true, aContext,
+                                                                    aArgs.value( "severity", "" ) == "all", output );
                                                     s.MarkModified();
                                                     return result;
                                                 } );
                      }
                      else
                      {
-                         out = runDrc( aServices, *project, s, false, aContext,
-                                       aArgs.value( "severity", "" ) == "all", output );
+                         out = runDrc( aServices, *project, s, false, aContext, aArgs.value( "severity", "" ) == "all",
+                                       output );
                      }
 
                      aServices.Observers().Notify(
@@ -776,10 +776,10 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                       { "format" } ),
               [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
               {
-                  AGENT_PROJECT*        project = nullptr;
-                  BOARD_DOC_SESSION&    s = session( aServices, aArgs, &project );
-                  BOARD&                board = s.Board();
-                  const std::string     format = aArgs["format"];
+                  AGENT_PROJECT*     project = nullptr;
+                  BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
+                  BOARD&             board = s.Board();
+                  const std::string  format = aArgs["format"];
 
                   if( format == "step" && aArgs.contains( "layers" ) )
                       throw TOOL_ERROR( "step takes no layers: it is the 3D board with its components." );

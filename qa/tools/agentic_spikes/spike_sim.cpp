@@ -56,8 +56,7 @@ int main( int argc, char** argv )
     wxFileName rootFile( wxString::FromUTF8( argv[1] ) );
     rootFile.MakeAbsolute();
 
-    std::unique_ptr<SCHEMATIC> schematic(
-            EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
+    std::unique_ptr<SCHEMATIC> schematic( EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
 
     if( !schematic )
     {
@@ -96,9 +95,9 @@ int main( int argc, char** argv )
     simulator->Init();
 
     WX_STRING_REPORTER reporter;
-    WX_STRING_REPORTER console;   // ngspice's own output, written from its thread
+    WX_STRING_REPORTER console; // ngspice's own output, written from its thread
     simulator->SetReporter( &console );
-    double             t = SpikeNowMs();
+    double t = SpikeNowMs();
 
     if( !simulator->Attach( model, command, NETLIST_EXPORTER_SPICE::OPTION_DEFAULT_FLAGS,
                             schematic->Project().GetProjectPath(), reporter ) )

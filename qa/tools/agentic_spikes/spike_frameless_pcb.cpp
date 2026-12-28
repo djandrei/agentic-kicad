@@ -117,9 +117,8 @@ int main( int argc, char** argv )
         commit.Push( wxS( "S0.b track" ) );
     }
     std::printf( "track pad %s.%s net %s layer %s push_ms %.1f\n",
-                 start->GetParentFootprint()->GetReference().ToUTF8().data(),
-                 start->GetNumber().ToUTF8().data(), start->GetNetname().ToUTF8().data(),
-                 board->GetLayerName( layer ).ToUTF8().data(), SpikeNowMs() - t );
+                 start->GetParentFootprint()->GetReference().ToUTF8().data(), start->GetNumber().ToUTF8().data(),
+                 start->GetNetname().ToUTF8().data(), board->GetLayerName( layer ).ToUTF8().data(), SpikeNowMs() - t );
 
     // DRC's library checks need the footprint libraries loaded, as kicad-cli does.
     FOOTPRINT_LIBRARY_ADAPTER* adapter = PROJECT_PCB::FootprintLibAdapter( project );

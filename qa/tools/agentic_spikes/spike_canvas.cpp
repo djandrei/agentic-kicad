@@ -47,11 +47,11 @@ wxImage SpikeCapture( EDA_DRAW_PANEL_GAL* aCanvas, const wxString& aTempDir )
 {
     // Grab the X screen from outside the process (xwd), then crop to the canvas.  Reading an
     // OpenGL window back through a wxClientDC returned stale pixels after the first capture.
-    static int   count = 0;
+    static int     count = 0;
     const wxString xwdFile = wxString::Format( wxS( "%s/spike-capture-%d-%d.xwd" ), aTempDir, getpid(), count );
     const wxString pngFile = wxString::Format( wxS( "%s/spike-capture-%d-%d.png" ), aTempDir, getpid(), count++ );
-    const wxString cmd = wxString::Format( wxS( "xwd -root -silent -out %s && convert %s %s" ), xwdFile,
-                                           xwdFile, pngFile );
+    const wxString cmd =
+            wxString::Format( wxS( "xwd -root -silent -out %s && convert %s %s" ), xwdFile, xwdFile, pngFile );
 
     if( std::system( cmd.ToUTF8().data() ) != 0 )
     {

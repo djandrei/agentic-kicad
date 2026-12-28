@@ -356,10 +356,10 @@ namespace
                                      { "item" } ),
                   [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                   {
-                      AGENT_PROJECT& project = aServices.Sessions().Resolve( aArgs );
-                      auto           netlist = components( aServices, project );
-                      COMPONENT&     c = component( *netlist, aArgs["item"] );
-                      JSON           errors = JSON::array();
+                      AGENT_PROJECT&     project = aServices.Sessions().Resolve( aArgs );
+                      auto               netlist = components( aServices, project );
+                      COMPONENT&         c = component( *netlist, aArgs["item"] );
+                      JSON               errors = JSON::array();
                       INDEXED_FOOTPRINTS list;
 
                       // With a library, only that one is read.
@@ -408,9 +408,9 @@ namespace
                      "cvpcb", ProjectToolSchema( { { "assignments", { { "type", "object" } } } }, { "assignments" } ),
                      [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                      {
-                         AGENT_PROJECT& project = aServices.Sessions().Resolve( aArgs );
-                         auto           netlist = components( aServices, project );
-                         JSON           errors = JSON::array();
+                         AGENT_PROJECT&        project = aServices.Sessions().Resolve( aArgs );
+                         auto                  netlist = components( aServices, project );
+                         JSON                  errors = JSON::array();
                          INDEXED_FOOTPRINTS    list;
                          std::set<std::string> read; // The libraries in the list.
 
@@ -450,9 +450,9 @@ namespace
                                { "overwrite", { { "type", "boolean" } } } } ),
                      [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                      {
-                         AGENT_PROJECT& project = aServices.Sessions().Resolve( aArgs );
-                         auto           netlist = components( aServices, project );
-                         JSON           messages = JSON::array();
+                         AGENT_PROJECT&     project = aServices.Sessions().Resolve( aArgs );
+                         auto               netlist = components( aServices, project );
+                         JSON               messages = JSON::array();
                          INDEXED_FOOTPRINTS list;
                          list.Read( project, "", aContext, messages );
 

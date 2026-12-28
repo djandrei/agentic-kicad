@@ -48,7 +48,10 @@
 class HEADLESS_PNS_IFACE : public PNS_KICAD_IFACE_BASE
 {
 public:
-    explicit HEADLESS_PNS_IFACE( TOOL_MANAGER* aToolMgr ) : m_toolMgr( aToolMgr ) {}
+    explicit HEADLESS_PNS_IFACE( TOOL_MANAGER* aToolMgr ) :
+            m_toolMgr( aToolMgr )
+    {
+    }
 
     void AddItem( PNS::ITEM* aItem ) override
     {
@@ -203,7 +206,7 @@ int main( int argc, char** argv )
     toolMgr->SetEnvironment( board.get(), nullptr, nullptr, settings, nullptr );
 
     // Pick a routed two-pad net on the top side (or the requested one).
-    std::map<int, std::vector<PAD*>>        padsByNet;
+    std::map<int, std::vector<PAD*>>       padsByNet;
     std::map<int, std::vector<PCB_TRACK*>> tracksByNet;
 
     for( FOOTPRINT* fp : board->Footprints() )
@@ -314,7 +317,7 @@ int main( int argc, char** argv )
 
     router.Move( padB->GetPosition(), endItem );
 
-    VECTOR2I head;
+    VECTOR2I            head;
     const PNS::ITEM_SET traces = router.Placer()->Traces();
 
     for( const PNS::ITEM* item : traces.CItems() )

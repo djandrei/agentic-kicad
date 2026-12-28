@@ -490,10 +490,10 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                           {
                               const std::set<KIID> before = copperIds( board );
                               const std::set<int>  danglingBefore = netsWithDanglingCopper( s );
-                              ROUTER_RUN run( s, routingMode( aArgs.value( "mode", "walkaround" ) ),
-                                              PNS::PNS_MODE_ROUTE_SINGLE );
-                              PNS::ITEM* start = run.itemFor( fromPad );
-                              PNS::ITEM* end = run.itemFor( toPad );
+                              ROUTER_RUN           run( s, routingMode( aArgs.value( "mode", "walkaround" ) ),
+                                                        PNS::PNS_MODE_ROUTE_SINGLE );
+                              PNS::ITEM*           start = run.itemFor( fromPad );
+                              PNS::ITEM*           end = run.itemFor( toPad );
 
                               if( !start || !end )
                                   throw TOOL_ERROR( "The router does not see those pads." );

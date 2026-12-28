@@ -38,7 +38,7 @@ struct HTTP_OPTIONS
     unsigned short port = 0;                  ///< 0 picks a free port; see HTTP_TRANSPORT::Port().
     std::string    token;                     ///< First token, named "startup"; empty disables
                                               ///< authentication (tests only).
-    std::string    path = "/mcp";
+    std::string path = "/mcp";
 };
 
 

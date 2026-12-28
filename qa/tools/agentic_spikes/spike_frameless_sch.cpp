@@ -70,8 +70,7 @@ int main( int argc, char** argv )
     const wxString libName = wxString::FromUTF8( argv[2] );
     const wxString netName = wxString::FromUTF8( argv[3] );
 
-    std::unique_ptr<SCHEMATIC> schematic(
-            EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
+    std::unique_ptr<SCHEMATIC> schematic( EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
 
     if( !schematic )
     {
@@ -100,10 +99,9 @@ int main( int argc, char** argv )
     for( SCH_ITEM* item : screen->Items() )
         extents.Merge( item->GetBoundingBox() );
 
-    const VECTOR2I origin( snap( extents.GetRight() + schIUScale.mmToIU( 20 ) ),
-                           snap( extents.GetCenter().y ) );
+    const VECTOR2I origin( snap( extents.GetRight() + schIUScale.mmToIU( 20 ) ), snap( extents.GetCenter().y ) );
 
-    LIB_ID      libId;
+    LIB_ID libId;
     libId.Parse( libName );
     SCH_SYMBOL* symbol = new SCH_SYMBOL( *libIt->second, libId, &path, 1, 0, origin, screen );
     symbol->SetRef( &path, wxS( "R900" ) );
@@ -142,8 +140,8 @@ int main( int argc, char** argv )
     const wxString pinNet = pinConn ? pinConn->Name() : wxString( wxS( "<none>" ) );
     const auto     net = schematic->Connectivity().NetByName( wxS( "/" ) + netName );
 
-    std::printf( "push_ms %.1f pin_net %s net_found %d nets %zu\n", pushMs, pinNet.ToUTF8().data(),
-                 net.has_value(), schematic->Connectivity().NetNames().size() );
+    std::printf( "push_ms %.1f pin_net %s net_found %d nets %zu\n", pushMs, pinNet.ToUTF8().data(), net.has_value(),
+                 schematic->Connectivity().NetNames().size() );
 
     t = SpikeNowMs();
 

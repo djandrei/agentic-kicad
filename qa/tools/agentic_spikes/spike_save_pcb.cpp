@@ -95,14 +95,14 @@ int main( int argc, char** argv )
 
     for( PCB_TRACK* track : board->Tracks() )
     {
-        ( void ) track;
+        (void) track;
         tracks++;
     }
 
     std::printf( "file %s\n", path.ToUTF8().data() );
     std::printf( "size_mb %.1f\n", boardFile.GetSize().ToDouble() / 1e6 );
-    std::printf( "footprints %zu tracks_and_vias %zu zones %zu nets %u\n", board->Footprints().size(),
-                 tracks, board->Zones().size(), board->GetNetCount() );
+    std::printf( "footprints %zu tracks_and_vias %zu zones %zu nets %u\n", board->Footprints().size(), tracks,
+                 board->Zones().size(), board->GetNetCount() );
     std::printf( "first_load_ms %.0f\n", firstLoad );
 
     std::vector<double> historyMs, saveMs, reloadMs;
@@ -144,12 +144,12 @@ int main( int argc, char** argv )
             return 1;
         }
 
-        std::printf( "rep %d history_ms %.0f save_ms %.0f reload_ms %.0f\n", i, historyMs.back(),
-                     saveMs.back(), reloadMs.back() );
+        std::printf( "rep %d history_ms %.0f save_ms %.0f reload_ms %.0f\n", i, historyMs.back(), saveMs.back(),
+                     reloadMs.back() );
     }
 
-    std::printf( "median history_ms %.0f save_ms %.0f reload_ms %.0f\n", median( historyMs ),
-                 median( saveMs ), median( reloadMs ) );
+    std::printf( "median history_ms %.0f save_ms %.0f reload_ms %.0f\n", median( historyMs ), median( saveMs ),
+                 median( reloadMs ) );
     std::printf( "peak_rss_mb %ld\n", peakRssMb() );
     std::printf( "asserts %d\n", g_spikeAsserts );
 

@@ -681,8 +681,8 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
                             { "item" } ),
                  [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
                  {
-                     AGENT_PROJECT*   project = nullptr;
-                     SCH_DOC_SESSION& s = session( aServices, aArgs, &project );
+                     AGENT_PROJECT*         project = nullptr;
+                     SCH_DOC_SESSION&       s = session( aServices, aArgs, &project );
                      const std::string      handle = aArgs["item"];
                      std::vector<SCH_FOUND> targets = SchFind( s.Schematic(), handle );
 

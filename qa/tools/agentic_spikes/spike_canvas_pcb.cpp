@@ -39,10 +39,12 @@
 class VIEW_SYNC : public BOARD_LISTENER
 {
 public:
-    explicit VIEW_SYNC( PCB_DRAW_PANEL_GAL* aCanvas ) : m_canvas( aCanvas ) {}
+    explicit VIEW_SYNC( PCB_DRAW_PANEL_GAL* aCanvas ) :
+            m_canvas( aCanvas )
+    {
+    }
 
-    void OnBoardCompositeUpdate( BOARD& aBoard, std::vector<BOARD_ITEM*>& aAdded,
-                                 std::vector<BOARD_ITEM*>& aRemoved,
+    void OnBoardCompositeUpdate( BOARD& aBoard, std::vector<BOARD_ITEM*>& aAdded, std::vector<BOARD_ITEM*>& aRemoved,
                                  std::vector<BOARD_ITEM*>& aChanged ) override
     {
         KIGFX::VIEW* view = m_canvas->GetView();
@@ -97,8 +99,7 @@ int main( int argc, char** argv )
     const auto     galType = SpikeGalType( argc, argv );
 
     // The session: owns the document and a frameless tool manager.
-    std::unique_ptr<BOARD> board =
-            BOARD_LOADER::Load( boardFile.GetFullPath(), PCB_IO_MGR::KICAD_SEXP, &mgr.Prj() );
+    std::unique_ptr<BOARD> board = BOARD_LOADER::Load( boardFile.GetFullPath(), PCB_IO_MGR::KICAD_SEXP, &mgr.Prj() );
 
     if( !board )
     {
@@ -110,8 +111,7 @@ int main( int argc, char** argv )
     toolMgr->SetEnvironment( board.get(), nullptr, nullptr, settings, nullptr );
 
     // The viewer: a plain frame with the PCB canvas, drawing the session's board.
-    wxFrame* frame = new wxFrame( nullptr, wxID_ANY, wxS( "S0.e board" ), wxDefaultPosition,
-                                  wxSize( 1200, 900 ) );
+    wxFrame* frame = new wxFrame( nullptr, wxID_ANY, wxS( "S0.e board" ), wxDefaultPosition, wxSize( 1200, 900 ) );
     GAL_DISPLAY_OPTIONS_IMPL options;
     PCB_DRAW_PANEL_GAL*      canvas =
             new PCB_DRAW_PANEL_GAL( frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, options, galType );
@@ -180,8 +180,8 @@ int main( int argc, char** argv )
     std::printf( "canvas %dx%d colours_before %zu\n", before.GetWidth(), before.GetHeight(), colours );
     std::printf( "listener_calls %d push_ms %.1f item_in_view %d\n", sync.Calls(), pushMs,
                  rect->viewPrivData() != nullptr );
-    std::printf( "region %dx%d changed_inside %ld (%.0f%%) changed_outside %ld\n", region.width,
-                 region.height, diff.inside, 100 * insideFraction, diff.outside );
+    std::printf( "region %dx%d changed_inside %ld (%.0f%%) changed_outside %ld\n", region.width, region.height,
+                 diff.inside, 100 * insideFraction, diff.outside );
 
     // Control: force a full redraw, to tell "not propagated" from "not painted".
     canvas->GetView()->MarkDirty();
@@ -190,8 +190,7 @@ int main( int argc, char** argv )
     wxImage full = SpikeCapture( canvas, outDir );
     full.SaveFile( outDir + wxS( "/pcb-after-full-redraw.png" ), wxBITMAP_TYPE_PNG );
     const SPIKE_DIFF fullDiff = SpikeDiff( before, full, region );
-    std::printf( "after_full_redraw changed_inside %ld changed_outside %ld\n", fullDiff.inside,
-                 fullDiff.outside );
+    std::printf( "after_full_redraw changed_inside %ld changed_outside %ld\n", fullDiff.inside, fullDiff.outside );
 
     // Control 2: a different viewport (zoomed in on the rectangle); any repaint changes pixels.
     canvas->GetView()->SetViewport( BOX2D( VECTOR2D( centre - half * 2 ), VECTOR2D( half * 4 ) ) );
@@ -200,24 +199,23 @@ int main( int argc, char** argv )
     wxImage refit = SpikeCapture( canvas, outDir );
     refit.SaveFile( outDir + wxS( "/pcb-after-refit.png" ), wxBITMAP_TYPE_PNG );
     const SPIKE_DIFF refitDiff = SpikeDiff( before, refit, region );
-    std::printf( "after_refit changed_inside %ld changed_outside %ld\n", refitDiff.inside,
-                 refitDiff.outside );
+    std::printf( "after_refit changed_inside %ld changed_outside %ld\n", refitDiff.inside, refitDiff.outside );
 
     {
         const BOX2I vb = rect->ViewBBox();
-        std::printf( "rect bbox %d,%d %dx%d visible %d layers", vb.GetX(), vb.GetY(), vb.GetWidth(),
-                     vb.GetHeight(), canvas->GetView()->IsVisible( rect ) );
+        std::printf( "rect bbox %d,%d %dx%d visible %d layers", vb.GetX(), vb.GetY(), vb.GetWidth(), vb.GetHeight(),
+                     canvas->GetView()->IsVisible( rect ) );
 
         for( int l : rect->ViewGetLayers() )
             std::printf( " %d(vis %d)", l, canvas->GetView()->IsLayerVisible( l ) );
 
-        std::printf( "\nboard_has_rect %d dwgs_user_visible_on_board %d\n",
-                     board->ResolveItem( rect->m_Uuid ) == rect, board->IsLayerVisible( Dwgs_User ) );
+        std::printf( "\nboard_has_rect %d dwgs_user_visible_on_board %d\n", board->ResolveItem( rect->m_Uuid ) == rect,
+                     board->IsLayerVisible( Dwgs_User ) );
     }
 
     std::printf( "layer_enabled %d layer_visible_in_view %d view_dirty_after %d\n",
-                 board->IsLayerEnabled( rect->GetLayer() ),
-                 canvas->GetView()->IsLayerVisible( rect->GetLayer() ), canvas->GetView()->IsDirty() );
+                 board->IsLayerEnabled( rect->GetLayer() ), canvas->GetView()->IsLayerVisible( rect->GetLayer() ),
+                 canvas->GetView()->IsDirty() );
 
     const bool pass = colours > 8 && sync.Calls() == 1 && insideFraction > 0.5;
     std::printf( "%s\n", pass ? "PASS" : "FAIL" );

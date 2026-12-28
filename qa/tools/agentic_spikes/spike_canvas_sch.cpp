@@ -39,7 +39,11 @@
 class VIEW_SYNC : public SCHEMATIC_LISTENER
 {
 public:
-    VIEW_SYNC( SCH_DRAW_PANEL* aCanvas, SCH_SCREEN* aShown ) : m_canvas( aCanvas ), m_shown( aShown ) {}
+    VIEW_SYNC( SCH_DRAW_PANEL* aCanvas, SCH_SCREEN* aShown ) :
+            m_canvas( aCanvas ),
+            m_shown( aShown )
+    {
+    }
 
     void OnSchItemsAdded( SCHEMATIC&, std::vector<SCH_ITEM*>& aItems ) override
     {
@@ -111,8 +115,7 @@ int main( int argc, char** argv )
     const auto     galType = SpikeGalType( argc, argv );
 
     // The session: owns the document and a frameless tool manager.
-    std::unique_ptr<SCHEMATIC> schematic(
-            EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
+    std::unique_ptr<SCHEMATIC> schematic( EESCHEMA_HELPERS::LoadSchematic( rootFile.GetFullPath(), true, false ) );
 
     if( !schematic )
     {
@@ -126,11 +129,9 @@ int main( int argc, char** argv )
     SCH_SCREEN* screen = schematic->RootScreen();
 
     // The viewer: a plain frame with the schematic canvas, drawing the session's sheet.
-    wxFrame* frame = new wxFrame( nullptr, wxID_ANY, wxS( "S0.e schematic" ), wxDefaultPosition,
-                                  wxSize( 1200, 900 ) );
+    wxFrame* frame = new wxFrame( nullptr, wxID_ANY, wxS( "S0.e schematic" ), wxDefaultPosition, wxSize( 1200, 900 ) );
     GAL_DISPLAY_OPTIONS_IMPL options;
-    SCH_DRAW_PANEL*          canvas =
-            new SCH_DRAW_PANEL( frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, options, galType );
+    SCH_DRAW_PANEL* canvas = new SCH_DRAW_PANEL( frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, options, galType );
 
     wxBoxSizer* sizer = new wxBoxSizer( wxVERTICAL );
     sizer->Add( canvas, 1, wxEXPAND );
@@ -144,10 +145,10 @@ int main( int argc, char** argv )
 
     canvas->DisplaySheet( screen );
 
-    const BOX2I bbox = canvas->GetView()->GetDrawingSheet()
-                               ? canvas->GetView()->GetDrawingSheet()->ViewBBox()
-                               : BOX2I( VECTOR2I( 0, 0 ), screen->GetPageSettings().GetSizeIU(
-                                                                  schIUScale.IU_PER_MILS ) );
+    const BOX2I bbox =
+            canvas->GetView()->GetDrawingSheet()
+                    ? canvas->GetView()->GetDrawingSheet()->ViewBBox()
+                    : BOX2I( VECTOR2I( 0, 0 ), screen->GetPageSettings().GetSizeIU( schIUScale.IU_PER_MILS ) );
     canvas->GetView()->SetViewport( BOX2D( bbox.GetOrigin(), bbox.GetSize() ) );
     canvas->StartDrawing();
     SpikePump( 500 );
@@ -200,8 +201,8 @@ int main( int argc, char** argv )
     std::printf( "canvas %dx%d colours_before %zu\n", before.GetWidth(), before.GetHeight(), colours );
     std::printf( "listener_calls %d push_ms %.1f item_in_view %d on_screen %d\n", sync.Calls(), pushMs,
                  rect->viewPrivData() != nullptr, screen->CheckIfOnDrawList( rect ) );
-    std::printf( "region %dx%d changed_inside %ld (%.0f%%) changed_outside %ld\n", region.width,
-                 region.height, diff.inside, 100 * insideFraction, diff.outside );
+    std::printf( "region %dx%d changed_inside %ld (%.0f%%) changed_outside %ld\n", region.width, region.height,
+                 diff.inside, 100 * insideFraction, diff.outside );
 
     const bool pass = colours > 8 && sync.Calls() >= 1 && insideFraction > 0.5;
     std::printf( "%s\n", pass ? "PASS" : "FAIL" );
