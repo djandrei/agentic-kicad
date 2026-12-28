@@ -90,10 +90,23 @@ KICAD_CLI="${BUILD_ON}/kicad/kicad-cli" python3 "${ROOT}/tools/agentic/gen-tool-
 
 step "formatting of fork commits"
 BASE="$( git -C "${ROOT}" merge-base HEAD master )"
-"${ROOT}/tools/check_coding.sh" --diff --ci --commit "${BASE}" || {
+# Not tools/check_coding.sh --commit: it lists the changes from HEAD back to the commit, so files
+# added since then count as deleted and are skipped, which is nearly every file of the fork.
+mapfile -t SOURCES < <( git -C "${ROOT}" diff --name-only --diff-filter=d "${BASE}" \
+        | git -C "${ROOT}" check-attr format.clang-format-kicad --stdin \
+        | sed -n 's/: format\.clang-format-kicad: set$//p' )
+echo "${#SOURCES[@]} source files"
+
+# The exit code differs between versions of git-clang-format, so the message decides.  An error
+# prints neither message and fails too.
+FORMAT_RESULT="$( git -C "${ROOT}" clang-format --diff "${BASE}" -- "${SOURCES[@]}" )" || true
+
+if [[ "${FORMAT_RESULT}" != "no modified files to format" \
+      && "${FORMAT_RESULT}" != "clang-format did not modify any files" ]]; then
+    echo "${FORMAT_RESULT}"
     echo "formatting differences found (see above)" >&2
     exit 1
-}
+fi
 
 echo
 echo "=== stage-gate: PASSED ==="
