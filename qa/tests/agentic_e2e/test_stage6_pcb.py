@@ -294,7 +294,7 @@ def test_step_export( isolated_env, tmp_path ):
     """The board as STEP: what is missing is reported, and only a missing file is an error."""
     models = tmp_path / "models" / "Resistor_SMD.3dshapes"
     models.mkdir( parents=True )
-    env = dict( isolated_env, KICAD8_3DMODEL_DIR=str( tmp_path / "models" ) )
+    env = dict( isolated_env, KICAD10_3DMODEL_DIR=str( tmp_path / "models" ) )
     client = StdioClient( [ KICAD_CLI, "mcp", "--stdio" ], env=env )
 
     try:
@@ -309,7 +309,7 @@ def test_step_export( isolated_env, tmp_path ):
         # No model files: the board alone, and a message for each part.
         bare = ok( client, "pcb_export", { "format": "step" } )
         assert bare["files"] == [ "output/led.step" ]
-        assert bare["complete"] is False and bare["withoutModel"] == []
+        assert bare["complete"] is False and bare["withoutModel"] == [] and "substituted" not in bare
         missing = [ m["text"] for m in bare["messages"] if "File not found" in m["text"] ]
         assert sorted( m.split( "3D model for " )[1].split( "." )[0] for m in missing ) == [ "D1", "R1" ]
         board = step.read_text()
@@ -321,11 +321,21 @@ def test_step_export( isolated_env, tmp_path ):
         assert { round( float( x ) ) for x, _ in points } >= { 100, 130 }
         assert { round( float( y ) ) for _, y in points } >= { -100, -120 }
 
-        # The footprint names a .wrl, for which KiCad takes the .step next to it; any STEP file will do.
-        ( models / "R_0603_1608Metric.wrl" ).write_text( "#VRML V2.0 utf8\n" )
+        # The footprint names a .wrl; only the .step of that name is there (any STEP file will do), as in
+        # KiCad's libraries. The board keeps the name it had.
         ( models / "R_0603_1608Metric.step" ).write_text( board )
+        swapped = ok( client, "pcb_export", { "format": "step" } )
+        assert swapped["complete"] is True and "messages" not in swapped, swapped
+        assert swapped["substituted"] == [ "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl" ]
+        assert "'R1'" in step.read_text() and "'D1'" in step.read_text()
+        ok( client, "pcb_move", { "items": [ "R1" ], "to": { "x": 111, "y": 110 } } )
+        saved = ( project / "led.kicad_pcb" ).read_text()
+        assert saved.count( "R_0603_1608Metric.wrl" ) == 2 and "R_0603_1608Metric.step" not in saved
+
+        # With the .wrl there, KiCad itself takes the .step next to it.
+        ( models / "R_0603_1608Metric.wrl" ).write_text( "#VRML V2.0 utf8\n" )
         full = ok( client, "pcb_export", { "format": "step" } )
-        assert full["complete"] is True and "messages" not in full, full
+        assert full["complete"] is True and "messages" not in full and "substituted" not in full, full
         assert "'R1'" in step.read_text() and "'D1'" in step.read_text()
 
         # A model that cannot be read leaves a gap; the file is still written.

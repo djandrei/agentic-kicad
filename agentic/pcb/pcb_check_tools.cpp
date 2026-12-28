@@ -27,6 +27,8 @@
 #include <agentic/pcb/pcb_items.h>
 #include <agentic/pcb/pcb_tools.h>
 
+#include <3d_cache/3d_cache.h>
+#include <3d_cache/model_substitution_helpers.h>
 #include <base_units.h>
 #include <board.h>
 #include <board_commit.h>
@@ -43,7 +45,10 @@
 #include <exporters/gerber_jobfile_writer.h>
 #include <exporters/place_file_exporter.h>
 #include <exporters/step/exporter_step.h>
+#include <filename_resolver.h>
 #include <footprint.h>
+#include <footprint_library_adapter.h>
+#include <libraries/library_manager.h>
 #include <pad.h>
 #include <pcb_3d_body.h>
 #include <pcb_marker.h>
@@ -191,11 +196,91 @@ namespace
     };
 
 
+    /**
+     * For its lifetime, footprints that name a missing .wrl model name the STEP model of the
+     * same name instead, by the rule KiCad's 3D cache uses.  KiCad's libraries now hold only STEP
+     * models, and EXPORTER_STEP looks for a STEP model only next to an existing .wrl.
+     */
+    class WRL_SUBSTITUTION
+    {
+    public:
+        explicit WRL_SUBSTITUTION( BOARD& aBoard )
+        {
+            PROJECT*                         project = aBoard.GetProject();
+            FILENAME_RESOLVER*               resolver = PROJECT_PCB::Get3DCacheManager( project )->GetResolver();
+            MODEL_SUBSTITUTION::STEP_CATALOG catalog;
+            bool                             catalogBuilt = false;
+
+            for( FOOTPRINT* fp : aBoard.Footprints() )
+            {
+                for( FP_3DMODEL& model : fp->Models() )
+                {
+                    if( !model.m_Show || !MODEL_SUBSTITUTION::IsWrlExtension( model.m_Filename ) )
+                        continue;
+
+                    // Resolved as EXPORTER_STEP does.
+                    wxString basePath;
+
+                    if( std::optional<LIBRARY_TABLE_ROW*> row =
+                                PROJECT_PCB::FootprintLibAdapter( project )->GetRow( fp->GetFPID().GetLibNickname() ) )
+                    {
+                        basePath = LIBRARY_MANAGER::GetFullURI( *row, true );
+                    }
+
+                    const wxString path = resolver->ResolvePath(
+                            model.m_Filename, basePath, { fp->GetEmbeddedFiles(), aBoard.GetEmbeddedFiles() } );
+
+                    if( !path.empty() && wxFileName::FileExists( path ) )
+                        continue;
+
+                    if( !catalogBuilt )
+                    {
+                        catalog.Build( project->GetProjectPath(), resolver );
+                        catalogBuilt = true;
+                    }
+
+                    const wxString step = catalog.FindMatchFor( model.m_Filename );
+
+                    if( step.empty() )
+                        continue;
+
+                    m_replaced.emplace_back( &model, model.m_Filename );
+                    model.m_Filename = step;
+                }
+            }
+        }
+
+        ~WRL_SUBSTITUTION()
+        {
+            for( const auto& [model, filename] : m_replaced )
+                model->m_Filename = filename;
+        }
+
+        WRL_SUBSTITUTION( const WRL_SUBSTITUTION& ) = delete;
+        WRL_SUBSTITUTION& operator=( const WRL_SUBSTITUTION& ) = delete;
+
+        /// The .wrl names that were replaced, each once.
+        std::set<std::string> Names() const
+        {
+            std::set<std::string> names;
+
+            for( const auto& [model, filename] : m_replaced )
+                names.insert( utf8( filename ) );
+
+            return names;
+        }
+
+    private:
+        std::vector<std::pair<FP_3DMODEL*, wxString>> m_replaced;
+    };
+
+
     /// Write the board and its components' 3D models as a STEP file, with kicad-cli's defaults.
     JSON exportStep( BOARD& aBoard, const wxString& aFile, REPORTER& aReporter )
     {
-        STEP_REPORTER reporter( aReporter );
-        EXPORTER_STEP exporter( &aBoard, EXPORTER_STEP_PARAMS(), &reporter );
+        const WRL_SUBSTITUTION substitution( aBoard );
+        STEP_REPORTER          reporter( aReporter );
+        EXPORTER_STEP          exporter( &aBoard, EXPORTER_STEP_PARAMS(), &reporter );
         exporter.m_outputFile = aFile;
         exporter.Export();
 
@@ -217,8 +302,13 @@ namespace
                 withoutModel.push_back( utf8( fp->GetReference() ) );
         }
 
-        return JSON{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) },
-                     { "withoutModel", withoutModel } };
+        JSON out{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) },
+                  { "withoutModel", withoutModel } };
+
+        if( const std::set<std::string> names = substitution.Names(); !names.empty() )
+            out["substituted"] = names;
+
+        return out;
     }
 
 
@@ -674,7 +764,8 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
               "should be filled first (pcb_zones_fill or pcb_drc). step is the 3D board with its components' models "
               "(no copper or silkscreen; mm from the page origin, y up) for mechanical CAD: complete is false when "
               "messages name models that are missing or other problems, withoutModel lists footprints that have no "
-              "3D model. step can take minutes on a big board and cannot be cancelled.",
+              "3D model, substituted the missing .wrl models for which the STEP model of the same name was used. "
+              "step can take minutes on a big board and cannot be cancelled.",
               "pcb",
               pcbSchema(
                       { { "format",
