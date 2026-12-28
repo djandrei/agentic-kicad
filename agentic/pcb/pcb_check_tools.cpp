@@ -765,6 +765,9 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
               "(no copper or silkscreen; mm from the page origin, y up) for mechanical CAD: complete is false when "
               "messages name models that are missing or other problems, withoutModel lists footprints that have no "
               "3D model, substituted the missing .wrl models for which the STEP model of the same name was used. "
+              "The step board body leaves out the outer copper and solder mask, so it is thinner than the board (1.51 "
+              "mm for a usual 1.6 mm one), and components sit an outer copper thickness (usually 0.035 mm) off it: "
+              "for a close fit take the thickness from the stackup. "
               "step can take minutes on a big board and cannot be cancelled.",
               "pcb",
               pcbSchema(
