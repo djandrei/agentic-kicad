@@ -8,6 +8,7 @@ add_executable( qa_agentic_core
     test_stage2.cpp
     test_stage3.cpp
     test_memory_limit.cpp
+    test_child_process.cpp
 )
 
 target_include_directories( qa_agentic_core PRIVATE

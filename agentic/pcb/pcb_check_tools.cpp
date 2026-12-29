@@ -26,9 +26,8 @@
 #include <agentic/pcb/board_doc_session.h>
 #include <agentic/pcb/pcb_items.h>
 #include <agentic/pcb/pcb_tools.h>
+#include <agentic/pcb/step_export.h>
 
-#include <3d_cache/3d_cache.h>
-#include <3d_cache/model_substitution_helpers.h>
 #include <base_units.h>
 #include <board.h>
 #include <board_commit.h>
@@ -44,13 +43,10 @@
 #include <exporters/gendrill_excellon_writer.h>
 #include <exporters/gerber_jobfile_writer.h>
 #include <exporters/place_file_exporter.h>
-#include <exporters/step/exporter_step.h>
-#include <filename_resolver.h>
 #include <footprint.h>
 #include <footprint_library_adapter.h>
 #include <libraries/library_manager.h>
 #include <pad.h>
-#include <pcb_3d_body.h>
 #include <pcb_marker.h>
 #include <pcb_plot_params.h>
 #include <pcb_track.h>
@@ -195,154 +191,6 @@ namespace
 
         aFile = output.filename().string();
         return outputDir( aProject, output.has_parent_path() ? output.parent_path().string() : "." );
-    }
-
-
-    /**
-     * Passes the warnings and errors of a STEP export on, and remembers whether the file was
-     * written: EXPORTER_STEP::Export() also returns false for a file that only lacks a model.
-     */
-    class STEP_REPORTER : public REPORTER
-    {
-    public:
-        explicit STEP_REPORTER( REPORTER& aTarget ) :
-                m_target( aTarget )
-        {
-        }
-
-        REPORTER& Report( const wxString& aText, SEVERITY aSeverity = RPT_SEVERITY_UNDEFINED ) override
-        {
-            REPORTER::Report( aText, aSeverity );
-
-            if( aSeverity == RPT_SEVERITY_WARNING || aSeverity == RPT_SEVERITY_ERROR )
-                m_target.Report( aText.Strip( wxString::both ), aSeverity );
-
-            return *this;
-        }
-
-        bool HasMessage() const override { return HasMessageOfSeverity( ~0 ); }
-
-        /// The exporter reports the file it created, and nothing else, as an action.
-        bool FileWritten() const { return HasMessageOfSeverity( RPT_SEVERITY_ACTION ); }
-
-    private:
-        REPORTER& m_target;
-    };
-
-
-    /**
-     * For its lifetime, footprints that name a missing .wrl model name the STEP model of the
-     * same name instead, by the rule KiCad's 3D cache uses.  KiCad's libraries now hold only STEP
-     * models, and EXPORTER_STEP looks for a STEP model only next to an existing .wrl.
-     */
-    class WRL_SUBSTITUTION
-    {
-    public:
-        explicit WRL_SUBSTITUTION( BOARD& aBoard )
-        {
-            PROJECT*                         project = aBoard.GetProject();
-            FILENAME_RESOLVER*               resolver = PROJECT_PCB::Get3DCacheManager( project )->GetResolver();
-            MODEL_SUBSTITUTION::STEP_CATALOG catalog;
-            bool                             catalogBuilt = false;
-
-            for( FOOTPRINT* fp : aBoard.Footprints() )
-            {
-                for( FP_3DMODEL& model : fp->Models() )
-                {
-                    if( !model.m_Show || !MODEL_SUBSTITUTION::IsWrlExtension( model.m_Filename ) )
-                        continue;
-
-                    // Resolved as EXPORTER_STEP does.
-                    wxString basePath;
-
-                    if( std::optional<LIBRARY_TABLE_ROW*> row =
-                                PROJECT_PCB::FootprintLibAdapter( project )->GetRow( fp->GetFPID().GetLibNickname() ) )
-                    {
-                        basePath = LIBRARY_MANAGER::GetFullURI( *row, true );
-                    }
-
-                    const wxString path = resolver->ResolvePath(
-                            model.m_Filename, basePath, { fp->GetEmbeddedFiles(), aBoard.GetEmbeddedFiles() } );
-
-                    if( !path.empty() && wxFileName::FileExists( path ) )
-                        continue;
-
-                    if( !catalogBuilt )
-                    {
-                        catalog.Build( project->GetProjectPath(), resolver );
-                        catalogBuilt = true;
-                    }
-
-                    const wxString step = catalog.FindMatchFor( model.m_Filename );
-
-                    if( step.empty() )
-                        continue;
-
-                    m_replaced.emplace_back( &model, model.m_Filename );
-                    model.m_Filename = step;
-                }
-            }
-        }
-
-        ~WRL_SUBSTITUTION()
-        {
-            for( const auto& [model, filename] : m_replaced )
-                model->m_Filename = filename;
-        }
-
-        WRL_SUBSTITUTION( const WRL_SUBSTITUTION& ) = delete;
-        WRL_SUBSTITUTION& operator=( const WRL_SUBSTITUTION& ) = delete;
-
-        /// The .wrl names that were replaced, each once.
-        std::set<std::string> Names() const
-        {
-            std::set<std::string> names;
-
-            for( const auto& [model, filename] : m_replaced )
-                names.insert( utf8( filename ) );
-
-            return names;
-        }
-
-    private:
-        std::vector<std::pair<FP_3DMODEL*, wxString>> m_replaced;
-    };
-
-
-    /// Write the board and its components' 3D models as a STEP file, with kicad-cli's defaults.
-    JSON exportStep( BOARD& aBoard, const wxString& aFile, REPORTER& aReporter )
-    {
-        const WRL_SUBSTITUTION substitution( aBoard );
-        STEP_REPORTER          reporter( aReporter );
-        EXPORTER_STEP          exporter( &aBoard, EXPORTER_STEP_PARAMS(), &reporter );
-        exporter.m_outputFile = aFile;
-        exporter.Export();
-
-        if( !reporter.FileWritten() )
-            throw TOOL_ERROR( "The STEP export failed; no file was written." );
-
-        // KiCad says nothing about footprints that have no model to begin with.
-        JSON withoutModel = JSON::array();
-
-        for( FOOTPRINT* fp : aBoard.Footprints() )
-        {
-            const bool hasModel = std::any_of( fp->Models().begin(), fp->Models().end(),
-                                               []( const FP_3DMODEL& aModel )
-                                               {
-                                                   return aModel.m_Show && !aModel.m_Filename.empty();
-                                               } );
-
-            if( !hasModel && !( fp->HasBody() && fp->GetBody()->GetExtruded()->m_show ) )
-                withoutModel.push_back( utf8( fp->GetReference() ) );
-        }
-
-        JSON out{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) },
-                  { "withoutModel", withoutModel } };
-
-        if( const std::set<std::string> names = substitution.Names(); !names.empty() )
-            out["substituted"] = names;
-
-        return out;
     }
 
 
@@ -826,7 +674,10 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
               "The step board body leaves out the outer copper and solder mask, so it is thinner than the board (1.51 "
               "mm for a usual 1.6 mm one), and components sit an outer copper thickness (usually 0.035 mm) off it: "
               "for a close fit take the thickness from the stackup. "
-              "step can take minutes on a big board and cannot be cancelled.",
+              "step takes seconds for most boards and minutes for one with hundreds of different models or thousands "
+              "of "
+              "holes; it stops at timeoutSeconds or a cancel, or before it fills the memory (memoryFull), and then "
+              "leaves an earlier file as it was.",
               "pcb",
               pcbSchema(
                       { { "format",
@@ -836,9 +687,13 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                           { { "type", "string" },
                             { "description", "Project-relative folder; for position, ipcd356 and step also the file, "
                                              "e.g. fab/board-pos.csv." } } },
-                        { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } } },
+                        { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } },
+                        { "timeoutSeconds",
+                          { { "type", "number" },
+                            { "minimum", 0 },
+                            { "description", "For step: stop after this time; default: no limit." } } } },
                       { "format" } ),
-              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
+              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
               {
                   AGENT_PROJECT*     project = nullptr;
                   BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
@@ -847,6 +702,12 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
 
                   if( format == "step" && aArgs.contains( "layers" ) )
                       throw TOOL_ERROR( "step takes no layers: it is the 3D board with its components." );
+
+                  if( format != "step" && aArgs.contains( "timeoutSeconds" ) )
+                      throw TOOL_ERROR( "timeoutSeconds is only for step." );
+
+                  if( aArgs.contains( "timeoutSeconds" ) )
+                      aContext.SetTimeout( aArgs["timeoutSeconds"] );
 
                   // The formats that write one file, by its default name.
                   std::string file = format == "position"  ? project->Name() + "-pos.csv"
@@ -935,7 +796,7 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                   }
                   else if( format == "step" )
                   {
-                      result = exportStep( board, wx( path.string() ), reporter );
+                      result = ExportStep( board, *project, path, reporter, aContext );
                       files.push_back( wx( path.string() ) );
                   }
                   else

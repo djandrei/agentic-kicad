@@ -122,4 +122,30 @@ std::optional<uint64_t> AvailableMemory( const fs::path& aRoot )
     return available;
 }
 
+
+namespace
+{
+    constexpr uint64_t MB = 1024 * 1024;
+}
+
+
+bool MEMORY_WATCH::Full()
+{
+    const std::optional<uint64_t> now = m_start ? AvailableMemory() : std::nullopt;
+
+    if( !now || *now >= *m_start )
+        return false;
+
+    m_left = *now;
+    m_used = *m_start - *now;
+    return m_used > 64 * MB && m_left < 256 * MB + static_cast<uint64_t>( m_used * m_reserve );
+}
+
+
+std::string MEMORY_WATCH::Text() const
+{
+    return "it had taken " + std::to_string( m_used / MB ) + " MB and " + std::to_string( m_left / MB )
+           + " MB were left";
+}
+
 } // namespace AGENTIC

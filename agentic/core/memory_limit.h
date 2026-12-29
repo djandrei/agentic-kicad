@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 namespace AGENTIC
 {
@@ -36,6 +37,34 @@ namespace AGENTIC
  * @param aRoot is the root of the file system to read /proc and /sys from (for tests).
  */
 std::optional<uint64_t> AvailableMemory( const std::filesystem::path& aRoot = "/" );
+
+
+/**
+ * Tells when a long piece of work is about to fill the memory: the kernel would kill the process,
+ * and with it every open project.  Create it before the work starts.
+ */
+class MEMORY_WATCH
+{
+public:
+    /// @param aReserve is the part of what the work used that has to stay free for its result.
+    explicit MEMORY_WATCH( double aReserve ) :
+            m_reserve( aReserve ),
+            m_start( AvailableMemory() )
+    {
+    }
+
+    /// Work that used little is not what fills the memory.
+    bool Full();
+
+    /// "it had taken 900 MB and 200 MB were left", as of the last Full().
+    std::string Text() const;
+
+private:
+    double                  m_reserve;
+    std::optional<uint64_t> m_start;
+    uint64_t                m_used = 0;
+    uint64_t                m_left = 0;
+};
 
 } // namespace AGENTIC
 

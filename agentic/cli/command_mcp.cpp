@@ -21,10 +21,13 @@
 #include <agentic/cli/fd_streams.h>
 #include <agentic/core/agent_host.h>
 #include <agentic/core/main_queue.h>
+#include <agentic/core/provider.h>
 #include <agentic/transport/http_transport.h>
 #include <agentic/transport/stdio_transport.h>
 
 #include <cli/exit_codes.h>
+#include <kiface_ids.h>
+#include <kiway.h>
 #include <libraries/library_manager.h>
 #include <pgm_base.h>
 
@@ -49,6 +52,7 @@
 #define ARG_PROJECT "--project"
 #define ARG_PROJECT_ROOT "--project-root"
 #define ARG_TOKEN_FILE "--token-file"
+#define ARG_STEP_WORKER "--step-worker"
 
 
 namespace
@@ -145,6 +149,9 @@ CLI::MCP_COMMAND::MCP_COMMAND() :
             .help( UTF8STDSTR( _( "With --port: write the bearer token to this file (owner-only) "
                                   "once the server listens, instead of printing it" ) ) )
             .metavar( "FILE" );
+
+    // For the server itself: pcb_export runs its STEP export this way.
+    m_argParser.add_argument( ARG_STEP_WORKER ).default_value( std::string() ).hidden();
 }
 
 
@@ -179,8 +186,27 @@ static void createMissingGlobalLibraryTables()
 }
 
 
+static int runStepWorker( KIWAY& aKiway, const std::string& aJob )
+{
+    try
+    {
+        if( KIFACE* kiface = aKiway.KiFACE( KIWAY::FACE_PCB, true ) )
+            static_cast<AGENT_PROVIDER*>( kiface->IfaceOrAddress( KIFACE_AGENT_PROVIDER ) )->RunWorker( aJob );
+    }
+    catch( const IO_ERROR& e )
+    {
+        std::fprintf( stderr, "%s\n", e.What().utf8_string().c_str() );
+    }
+
+    return CLI::EXIT_CODES::ERR_UNKNOWN;
+}
+
+
 int CLI::MCP_COMMAND::doPerform( KIWAY& aKiway )
 {
+    if( m_argParser.is_used( ARG_STEP_WORKER ) )
+        return runStepWorker( aKiway, m_argParser.get<std::string>( ARG_STEP_WORKER ) );
+
     const bool useStdio = m_argParser.get<bool>( ARG_STDIO );
     const int  port = m_argParser.get<int>( ARG_PORT );
 

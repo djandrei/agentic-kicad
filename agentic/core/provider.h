@@ -71,6 +71,10 @@ public:
     {
         return nullptr;
     }
+
+    /// Do the job in the file \a aJob in a kicad-cli started for it, and end the process
+    /// (kicad-cli mcp --step-worker).
+    virtual void RunWorker( const std::string& aJob ) {}
 };
 
 #endif // AGENTIC_PROVIDER_H

@@ -28,6 +28,7 @@
 #include <agentic/pcb/pcb_route_tools.h>
 #include <agentic/pcb/pcb_tools.h>
 #include <agentic/pcb/pcb_viewer.h>
+#include <agentic/pcb/step_export.h>
 #include <agentic/pcb/view3d_tools.h>
 #include <agentic/pcb/view3d_viewer.h>
 
@@ -102,6 +103,8 @@ public:
     {
         return AGENTIC::CreatePcbViewer( aServices, aProject );
     }
+
+    void RunWorker( const std::string& aJob ) override { AGENTIC::RunStepWorker( aJob ); }
 
 private:
     FP_AGENT_PROVIDER     m_footprintEditor;

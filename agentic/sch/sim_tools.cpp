@@ -525,48 +525,6 @@ namespace
     }
 
 
-    /**
-     * Tells when a running analysis is about to fill the memory: the kernel would kill the process,
-     * and with it every open project.
-     */
-    class MEMORY_WATCH
-    {
-    public:
-        MEMORY_WATCH() :
-                m_start( AvailableMemory() )
-        {
-        }
-
-        bool Full()
-        {
-            const std::optional<uint64_t> now = m_start ? AvailableMemory() : std::nullopt;
-
-            if( !now || *now >= *m_start )
-                return false;
-
-            m_left = *now;
-            m_used = *m_start - *now;
-
-            // Reading the results back copies a vector or two, a part of what the run used.  A run
-            // that used little is not what fills the memory.
-            return m_used > 64 * MB && m_left < 256 * MB + m_used / 4;
-        }
-
-        std::string Text() const
-        {
-            return "it had taken " + std::to_string( m_used / MB ) + " MB and " + std::to_string( m_left / MB )
-                   + " MB were left";
-        }
-
-    private:
-        static constexpr uint64_t MB = 1024 * 1024;
-
-        std::optional<uint64_t> m_start;
-        uint64_t                m_used = 0;
-        uint64_t                m_left = 0;
-    };
-
-
     void requireRun( const SIM_STATE& aState )
     {
         if( aState.runs == 0 )
@@ -1098,7 +1056,7 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
 
                   bool           cancelled = false;
                   bool           memoryFull = false;
-                  MEMORY_WATCH   memory;
+                  MEMORY_WATCH   memory( 0.25 ); // reading a vector back copies it
                   int            polls = 0;
                   START_LISTENER listener;
                   sim->SetSimStateListener( &listener );

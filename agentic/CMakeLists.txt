@@ -13,6 +13,7 @@ find_package( Threads REQUIRED )
 # them between build/upstream and build/agentic.  Each hooked file is listed in
 # doc/agentic/upstream-merge.md.
 set_property( SOURCE ${CMAKE_SOURCE_DIR}/kicad/kicad.cpp ${CMAKE_SOURCE_DIR}/kicad/kicad_cli.cpp
+              ${CMAKE_CURRENT_SOURCE_DIR}/cli/command_mcp.cpp
               DIRECTORY ${CMAKE_SOURCE_DIR}/kicad
               APPEND PROPERTY COMPILE_DEFINITIONS KICAD_AGENTIC )
 
@@ -65,6 +66,7 @@ add_library( agentic_core STATIC
     core/agent_host.cpp
     core/agent_project.cpp
     core/agentic_version.cpp
+    core/child_process.cpp
     core/core_tools.cpp
     core/doc_session.cpp
     core/file_history.cpp
@@ -152,6 +154,7 @@ set( AGENTIC_PCB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/pcb/pcb_tools.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/pcb/pcb_viewer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/pcb/pns_agent_iface.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/pcb/step_export.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/pcb/view3d_tools.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/pcb/view3d_viewer.cpp
 )
