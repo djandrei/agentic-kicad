@@ -557,3 +557,22 @@ def test_update_wants_every_part_annotated( client, tmp_path ):
     ok( client, "sch_symbol_set", { "item": parts[0]["reference"], "reference": parts[1]["reference"] } )
     text = fail( client, "pcb_update_from_schematic" )
     assert parts[1]["reference"] in text and "More than one" in text
+
+
+def test_export_takes_a_file_name( client, tmp_path ):
+    project = tmp_path / "named"
+    led_board( client, project )
+
+    for format, name in ( ( "position", "fab/parts.csv" ), ( "ipcd356", "net.D356" ), ( "step", "fab/board.step" ) ):
+        assert ok( client, "pcb_export", { "format": format, "output": name } )["files"] == [ name ]
+        assert ( project / name ).is_file()
+
+    # A folder is still a folder, also one with a dot or one that is there already.
+    assert ok( client, "pcb_export", { "format": "position", "output": "v1.2" } )["files"] == [ "v1.2/named-pos.csv" ]
+    ( project / "old.csv" ).mkdir()
+    assert ok( client, "pcb_export", { "format": "position", "output": "old.csv" } )["files"] \
+        == [ "old.csv/named-pos.csv" ]
+
+    assert "several files" in fail( client, "pcb_export", { "format": "pdf", "output": "fab/board.pdf" } )
+    assert ".csv" in fail( client, "pcb_export", { "format": "position", "output": "fab/parts.step" } )
+    assert not ( project / "fab/board.pdf" ).exists() and not ( project / "fab/parts.step" ).exists()

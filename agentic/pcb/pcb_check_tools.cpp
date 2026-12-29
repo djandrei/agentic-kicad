@@ -150,10 +150,10 @@ namespace
     }
 
 
-    /// An output folder inside the project (default output/).
-    fs::path outputDir( AGENT_PROJECT& aProject, const JSON& aArgs )
+    /// An output folder inside the project.
+    fs::path outputDir( AGENT_PROJECT& aProject, const std::string& aFolder )
     {
-        const fs::path    dir = aProject.Files().Resolve( aArgs.value( "output", "output" ) );
+        const fs::path    dir = aProject.Files().Resolve( aFolder );
         const std::string rel = aProject.Files().Relative( dir );
 
         if( FILE_STORE::IsReserved( rel ) || FILE_STORE::IsDesignFile( rel ) )
@@ -161,6 +161,40 @@ namespace
 
         fs::create_directories( dir );
         return dir;
+    }
+
+
+    /**
+     * Where pcb_export writes: the folder output names (default output/).  A format that makes one
+     * file also takes the name of that file, which then replaces aFile, the default name (empty for
+     * the formats that make several).
+     */
+    fs::path exportTarget( AGENT_PROJECT& aProject, const JSON& aArgs, std::string& aFile )
+    {
+        static const std::set<std::string> FILE_TYPES = { ".csv", ".d356", ".step", ".stp", ".pdf",
+                                                          ".svg", ".dxf",  ".gbr",  ".drl", ".zip" };
+
+        const fs::path output = aArgs.value( "output", "output" );
+        std::string    type = output.extension().string();
+        std::transform( type.begin(), type.end(), type.begin(), ::tolower );
+
+        if( !FILE_TYPES.count( type ) || fs::is_directory( aProject.Files().Resolve( output.string() ) ) )
+            return outputDir( aProject, output.string() );
+
+        if( aFile.empty() )
+        {
+            throw TOOL_ERROR( "This format writes several files; output is the folder for them, not '" + output.string()
+                              + "'." );
+        }
+
+        if( type != fs::path( aFile ).extension() )
+        {
+            throw TOOL_ERROR( "This format writes a " + fs::path( aFile ).extension().string() + " file, not '"
+                              + output.string() + "'." );
+        }
+
+        aFile = output.filename().string();
+        return outputDir( aProject, output.has_parent_path() ? output.parent_path().string() : "." );
     }
 
 
@@ -798,7 +832,10 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                       { { "format",
                           { { "type", "string" },
                             { "enum", { "gerbers", "drill", "position", "ipcd356", "pdf", "svg", "dxf", "step" } } } },
-                        { "output", { { "type", "string" } } },
+                        { "output",
+                          { { "type", "string" },
+                            { "description", "Project-relative folder; for position, ipcd356 and step also the file, "
+                                             "e.g. fab/board-pos.csv." } } },
                         { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } } },
                       { "format" } ),
               [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
@@ -811,7 +848,14 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                   if( format == "step" && aArgs.contains( "layers" ) )
                       throw TOOL_ERROR( "step takes no layers: it is the 3D board with its components." );
 
-                  const fs::path        dir = outputDir( *project, aArgs );
+                  // The formats that write one file, by its default name.
+                  std::string file = format == "position"  ? project->Name() + "-pos.csv"
+                                     : format == "ipcd356" ? project->Name() + ".d356"
+                                     : format == "step"    ? project->Name() + ".step"
+                                                           : "";
+
+                  const fs::path        dir = exportTarget( *project, aArgs, file );
+                  const fs::path        path = dir / file;
                   const wxString        outDir = wx( dir.string() ) + wxFileName::GetPathSeparator();
                   REPORTER&             reporter = aServices.Reporter();
                   std::vector<wxString> files;
@@ -877,25 +921,22 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                       PLACE_FILE_EXPORTER exporter( &board, true, false, false, true, false, true, true, true, false,
                                                     false );
                       const std::string   data = exporter.GenPositionData();
-                      const fs::path      file = dir / ( project->Name() + "-pos.csv" );
-                      FILE_STORE::WriteAtomic( file, data );
-                      files.push_back( wx( file.string() ) );
+                      FILE_STORE::WriteAtomic( path, data );
+                      files.push_back( wx( path.string() ) );
                   }
                   else if( format == "ipcd356" )
                   {
-                      const fs::path file = dir / ( project->Name() + ".d356" );
                       IPC356D_WRITER writer( &board );
 
-                      if( !writer.Write( wx( file.string() ) ) )
+                      if( !writer.Write( wx( path.string() ) ) )
                           throw TOOL_ERROR( "Writing the IPC-D-356 netlist failed." );
 
-                      files.push_back( wx( file.string() ) );
+                      files.push_back( wx( path.string() ) );
                   }
                   else if( format == "step" )
                   {
-                      const wxString file = wx( ( dir / ( project->Name() + ".step" ) ).string() );
-                      result = exportStep( board, file, reporter );
-                      files.push_back( file );
+                      result = exportStep( board, wx( path.string() ), reporter );
+                      files.push_back( wx( path.string() ) );
                   }
                   else
                   {

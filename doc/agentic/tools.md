@@ -1013,7 +1013,7 @@ Effect: not destructive, repeatable.
 | `file` | string |  | Board (project-relative); default the project's board. |
 | `force` | boolean |  |  |
 | `layers` | array |  |  |
-| `output` | string |  |  |
+| `output` | string |  | Project-relative folder; for position, ipcd356 and step also the file, e.g. fab/board-pos.csv. |
 
 ### `pcb_flip`
 
