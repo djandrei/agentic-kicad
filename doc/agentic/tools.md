@@ -1315,7 +1315,7 @@ Effect: read-only.
 
 ### `pcb_update_from_schematic`
 
-Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates values and nets, removes footprints of deleted symbols. Their tracks and vias stay, as in KiCad: danglingCopper counts what now ends unconnected (pcb_cleanup removes it). Returns what changed.
+Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates values and nets, removes footprints of deleted symbols. Their tracks and vias stay, as in KiCad: danglingCopper counts what now ends unconnected (pcb_cleanup removes it). Returns what changed. Every symbol needs its own reference: run sch_annotate first after reusing a sheet.
 
 Effect: destructive.
 

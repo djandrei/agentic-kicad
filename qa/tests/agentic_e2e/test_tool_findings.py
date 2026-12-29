@@ -31,7 +31,7 @@ sys.path.insert( 0, os.path.dirname( __file__ ) )
 from client import HttpClient, StdioClient  # noqa: E402
 from conftest import KICAD_BIN, KICAD_CLI, start_http_server, stop  # noqa: E402
 from test_stage4_schematic import build_led_circuit, new_project  # noqa: E402
-from test_stage6_pcb import fail, led_board, ok  # noqa: E402
+from test_stage6_pcb import LIBS, fail, led_board, ok  # noqa: E402
 from test_stage10_simulator import rc_lowpass  # noqa: E402
 
 
@@ -527,3 +527,33 @@ def test_lengths_net_classes_and_meander_settings( client, tmp_path ):
                   for t in ok( client, "pcb_query", { "type": kind, "net": net } )["items"] )
     length = { n["net"]: n for n in ok( client, "pcb_query", { "type": "net" } )["items"] }[net]["trackLength"]
     assert abs( pieces - length ) < 0.002 and abs( length - tuned["length"] ) < 0.01, ( pieces, length, tuned )
+
+
+# Cloud pilot of 2026.12.5 -----------------------------------------------------------------------
+
+def test_update_wants_every_part_annotated( client, tmp_path ):
+    """Without numbers, or with one twice, the parts of repeated sheets became one footprint."""
+    project = tmp_path / "repeat"
+    new_project( client, project )
+    ok( client, "lib_add", { "type": "footprint", "name": "Resistor_SMD", "uri": LIBS + "/Resistor_SMD.pretty" } )
+    ok( client, "sch_sheet_add", { "name": "ch1", "sheetFile": "amp.kicad_sch", "position": { "x": 50, "y": 50 } } )
+
+    for x in ( 80, 100 ):
+        ok( client, "sch_symbol_place", { "libId": "Device:R", "position": { "x": x, "y": 80 }, "sheet": "/ch1/",
+                                          "footprint": "Resistor_SMD:R_0603_1608Metric" } )
+
+    for i in range( 2, 5 ):
+        ok( client, "sch_sheet_add", { "name": f"ch{i}", "sheetFile": "amp.kicad_sch", "sheet": "/",
+                                       "position": { "x": 50, "y": 50 + 30 * i } } )
+
+    text = fail( client, "pcb_update_from_schematic" )
+    assert "6 symbols" in text and "/ch2/" in text and "sch_annotate" in text
+    assert ok( client, "pcb_query", { "type": "footprint" } )["total"] == 0
+
+    ok( client, "sch_annotate" )
+    assert len( ok( client, "pcb_update_from_schematic" )["footprintsAdded"] ) == 8
+
+    parts = ok( client, "sch_query", { "sheet": "/ch1/", "type": "symbol" } )["items"]
+    ok( client, "sch_symbol_set", { "item": parts[0]["reference"], "reference": parts[1]["reference"] } )
+    text = fail( client, "pcb_update_from_schematic" )
+    assert parts[1]["reference"] in text and "More than one" in text

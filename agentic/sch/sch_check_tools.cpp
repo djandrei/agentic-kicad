@@ -262,13 +262,77 @@ namespace
         return fs::path( utf8( plotter.GetOutputFilePaths().front() ) );
     }
 
+
+    /// A netlist tells parts apart by reference, so without numbers many parts become one.  KiCad
+    /// asks for the annotation too before it updates the board or assigns footprints.
+    void requireAnnotation( SCHEMATIC& aSchematic )
+    {
+        const SCH_SHEET_LIST  sheets = aSchematic.Hierarchy();
+        std::set<std::string> missing;
+        size_t                count = 0;
+
+        for( const SCH_SHEET_PATH& path : sheets )
+        {
+            for( SCH_ITEM* item : path.LastScreen()->Items().OfType( SCH_SYMBOL_T ) )
+            {
+                SCH_SYMBOL* symbol = static_cast<SCH_SYMBOL*>( item );
+
+                if( !symbol->IsPower() && !symbol->IsAnnotated( &path ) )
+                {
+                    missing.insert( utf8( path.PathHumanReadable() ) );
+                    count++;
+                }
+            }
+        }
+
+        auto list = []( const std::set<std::string>& aNames )
+        {
+            std::string text;
+            size_t      shown = 0;
+
+            for( const std::string& name : aNames )
+            {
+                if( shown++ == 5 )
+                    return text + ", ...";
+
+                text += ( text.empty() ? "" : ", " ) + name;
+            }
+
+            return text;
+        };
+
+        if( count )
+        {
+            throw TOOL_ERROR( std::to_string( count ) + " symbols have no reference number yet (sheets "
+                              + list( missing ) + "); run sch_annotate first." );
+        }
+
+        std::set<std::string> twice;
+        SCH_REFERENCE_LIST    references;
+        sheets.GetSymbols( references, SYMBOL_FILTER_NON_POWER );
+        references.CheckAnnotation(
+                [&]( ERCE_T aType, const wxString&, SCH_REFERENCE* aFirst, SCH_REFERENCE* )
+                {
+                    if( aType == ERCE_DUPLICATE_REFERENCE )
+                        twice.insert( utf8( aFirst->GetSymbol()->GetRef( &aFirst->GetSheetPath() ) ) );
+                } );
+
+        if( !twice.empty() )
+        {
+            throw TOOL_ERROR( "More than one part has the reference " + list( twice )
+                              + "; change them with sch_symbol_set, or renumber all with sch_annotate and reset." );
+        }
+    }
+
 } // namespace
 
 
 std::string SchNetlist( AGENT_PROJECT& aProject )
 {
     SCH_DOC_SESSION& s = SchematicSession( aProject );
-    const fs::path   file = aProject.Root() / ".agentic" / "netlist.net";
+    requireAnnotation( s.Schematic() );
+
+    const fs::path file = aProject.Root() / ".agentic" / "netlist.net";
     fs::create_directories( file.parent_path() );
 
     NETLIST_EXPORTER_KICAD exporter( &s.Schematic(), nullptr );
