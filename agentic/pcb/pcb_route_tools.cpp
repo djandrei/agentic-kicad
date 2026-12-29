@@ -549,8 +549,7 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                                   if( aContext.IsCancelled() )
                                   {
                                       run.router.StopRouting();
-                                      throw TOOL_ERROR( "Cancelled; nothing was routed.",
-                                                        JSON{ { "cancelled", true } } );
+                                      throw aContext.CancelledError( "nothing was routed" );
                                   }
                               }
 
@@ -561,7 +560,7 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                               if( aContext.IsCancelled() )
                               {
                                   run.router.StopRouting();
-                                  throw TOOL_ERROR( "Cancelled; nothing was routed.", JSON{ { "cancelled", true } } );
+                                  throw aContext.CancelledError( "nothing was routed" );
                               }
 
                               if( run.router.RoutingInProgress() )
@@ -629,6 +628,9 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                             { "from", "to" } ),
                  [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
                  {
+                     if( aArgs.contains( "timeoutSeconds" ) )
+                         aContext.SetTimeout( aArgs["timeoutSeconds"] );
+
                      AGENT_PROJECT*     project = nullptr;
                      BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
                      BOARD&             board = s.Board();
@@ -663,6 +665,13 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                                  }
 
                                  run.router.Move( toPad->GetPosition(), end );
+
+                                 if( aContext.IsCancelled() )
+                                 {
+                                     run.router.StopRouting();
+                                     throw aContext.CancelledError( "the board is unchanged" );
+                                 }
+
                                  const bool fixed = run.router.FixRoute( toPad->GetPosition(), end, true, false );
 
                                  if( run.router.RoutingInProgress() )
@@ -795,8 +804,7 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                               if( aContext.IsCancelled() )
                               {
                                   run.router.StopRouting();
-                                  throw TOOL_ERROR( "Cancelled; the board is unchanged.",
-                                                    JSON{ { "cancelled", true } } );
+                                  throw aContext.CancelledError( "the board is unchanged" );
                               }
 
                               const long long reached = placer->TuningLengthResult();
@@ -825,81 +833,86 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                   return TOOL_RESULT::Data( result );
               } } );
 
-    tools.Add( { "pcb_autoplace",
-                 "Place footprints automatically inside the board outline with KiCad's autoplacer (by default the "
-                 "footprints that are off the board, or the ones listed). Locked footprints stay.",
-                 "pcb",
-                 pcbSchema( { { "footprints", { { "type", "array" }, { "items", { { "type", "string" } } } } },
-                              { "all", { { "type", "boolean" }, { "description", "Every unlocked footprint." } } } } ),
-                 [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
-                 {
-                     AGENT_PROJECT*     project = nullptr;
-                     BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
-                     BOARD&             board = s.Board();
+    tools.Add(
+            { "pcb_autoplace",
+              "Place footprints automatically inside the board outline with KiCad's autoplacer (by default the "
+              "footprints that are off the board, or the ones listed). Locked footprints stay. It is slow: "
+              "seconds per footprint on a board of a thousand, so hours for all of them. There, list a few "
+              "per call or use pcb_move, and give timeoutSeconds (when it passes, nothing is moved).",
+              "pcb",
+              pcbSchema( { { "footprints", { { "type", "array" }, { "items", { { "type", "string" } } } } },
+                           { "all", { { "type", "boolean" }, { "description", "Every unlocked footprint." } } } } ),
+              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
+              {
+                  if( aArgs.contains( "timeoutSeconds" ) )
+                      aContext.SetTimeout( aArgs["timeoutSeconds"] );
 
-                     if( board.GetBoardEdgesBoundingBox().GetWidth() <= 0 )
-                         throw TOOL_ERROR( "The board needs an outline first (pcb_outline_set)." );
+                  AGENT_PROJECT*     project = nullptr;
+                  BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
+                  BOARD&             board = s.Board();
 
-                     std::vector<FOOTPRINT*> footprints;
+                  if( board.GetBoardEdgesBoundingBox().GetWidth() <= 0 )
+                      throw TOOL_ERROR( "The board needs an outline first (pcb_outline_set)." );
 
-                     if( aArgs.contains( "footprints" ) )
-                     {
-                         for( const JSON& ref : aArgs["footprints"] )
-                             footprints.push_back( PcbFootprint( board, ref ) );
-                     }
-                     else
-                     {
-                         // all: every unlocked footprint; default: the unlocked ones off the board
-                         // (outside the outline's box, as the autoplacer's own off-board test).
-                         const bool  all = aArgs.value( "all", false );
-                         const BOX2I boardBox = board.GetBoardEdgesBoundingBox();
+                  std::vector<FOOTPRINT*> footprints;
 
-                         for( FOOTPRINT* fp : board.Footprints() )
-                         {
-                             if( !fp->IsLocked() && ( all || !boardBox.Contains( fp->GetPosition() ) ) )
-                                 footprints.push_back( fp );
-                         }
+                  if( aArgs.contains( "footprints" ) )
+                  {
+                      for( const JSON& ref : aArgs["footprints"] )
+                          footprints.push_back( PcbFootprint( board, ref ) );
+                  }
+                  else
+                  {
+                      // all: every unlocked footprint; default: the unlocked ones off the board
+                      // (outside the outline's box, as the autoplacer's own off-board test).
+                      const bool  all = aArgs.value( "all", false );
+                      const BOX2I boardBox = board.GetBoardEdgesBoundingBox();
 
-                         if( footprints.empty() )
-                             throw TOOL_ERROR(
-                                     "Every footprint is on the board already; list footprints or give all." );
-                     }
+                      for( FOOTPRINT* fp : board.Footprints() )
+                      {
+                          if( !fp->IsLocked() && ( all || !boardBox.Contains( fp->GetPosition() ) ) )
+                              footprints.push_back( fp );
+                      }
 
-                     JSON result = PcbMutate(
-                             *project, s, "pcb_autoplace", aArgs, true,
-                             [&]( BOARD_COMMIT& aCommit ) -> JSON
-                             {
-                                 AR_AUTOPLACER           placer( &board );
-                                 AGENT_PROGRESS_REPORTER progress( aContext, aServices.ProgressSink() );
-                                 placer.SetProgressReporter( &progress );
+                      if( footprints.empty() )
+                          throw TOOL_ERROR( "Every footprint is on the board already; list footprints or give all." );
+                  }
 
-                                 // It always draws its working area; nobody sees this overlay.
-                                 placer.SetOverlay( std::make_shared<KIGFX::VIEW_OVERLAY>() );
+                  JSON result =
+                          PcbMutate( *project, s, "pcb_autoplace", aArgs, true,
+                                     [&]( BOARD_COMMIT& aCommit ) -> JSON
+                                     {
+                                         AR_AUTOPLACER           placer( &board );
+                                         AGENT_PROGRESS_REPORTER progress( aContext, aServices.ProgressSink() );
+                                         placer.SetProgressReporter( &progress );
 
-                                 // The list is exactly what moves; the placer's own off-board pick would add more.
-                                 AR_RESULT status = placer.AutoplaceFootprints( footprints, &aCommit, false );
+                                         // It always draws its working area; nobody sees this overlay.
+                                         placer.SetOverlay( std::make_shared<KIGFX::VIEW_OVERLAY>() );
 
-                                 if( status == AR_CANCELLED )
-                                     throw TOOL_ERROR( "Cancelled; nothing was moved.", JSON{ { "cancelled", true } } );
+                                         // The list is exactly what moves; the placer's own off-board pick would add more.
+                                         AR_RESULT status = placer.AutoplaceFootprints( footprints, &aCommit, false );
 
-                                 if( status == AR_FAILURE )
-                                     throw TOOL_ERROR( "The autoplacer failed (is the outline closed?)." );
+                                         if( status == AR_CANCELLED || aContext.IsCancelled() )
+                                             throw aContext.CancelledError( "nothing was moved" );
 
-                                 JSON placed = JSON::array();
-                                 JSON kiids = JSON::array();
+                                         if( status == AR_FAILURE )
+                                             throw TOOL_ERROR( "The autoplacer failed (is the outline closed?)." );
 
-                                 for( FOOTPRINT* fp : footprints )
-                                 {
-                                     placed.push_back( { { "reference", utf8( fp->GetReference() ) },
-                                                         { "position", PcbPointJson( fp->GetPosition() ) } } );
-                                     kiids.push_back( utf8( fp->m_Uuid.AsString() ) );
-                                 }
+                                         JSON placed = JSON::array();
+                                         JSON kiids = JSON::array();
 
-                                 return JSON{ { "placed", placed }, { "items", kiids } };
-                             } );
+                                         for( FOOTPRINT* fp : footprints )
+                                         {
+                                             placed.push_back( { { "reference", utf8( fp->GetReference() ) },
+                                                                 { "position", PcbPointJson( fp->GetPosition() ) } } );
+                                             kiids.push_back( utf8( fp->m_Uuid.AsString() ) );
+                                         }
 
-                     return TOOL_RESULT::Data( result );
-                 } } );
+                                         return JSON{ { "placed", placed }, { "items", kiids } };
+                                     } );
+
+                  return TOOL_RESULT::Data( result );
+              } } );
 
     tools.Add(
             { "pcb_import_session",
@@ -908,8 +921,11 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
               "pcb",
               pcbSchema( { { "session", { { "type", "string" }, { "description", "Project-relative .ses file." } } } },
                          { "session" } ),
-              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& )
+              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
               {
+                  if( aArgs.contains( "timeoutSeconds" ) )
+                      aContext.SetTimeout( aArgs["timeoutSeconds"] );
+
                   AGENT_PROJECT*     project = nullptr;
                   BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
                   const std::string  path = project->Files().Resolve( aArgs["session"] ).string();
@@ -932,6 +948,9 @@ void RegisterPcbRouteTools( AGENT_SERVICES& aServices )
                                          {
                                              throw TOOL_ERROR( "The session could not be read: " + utf8( e.What() ) );
                                          }
+
+                                         if( aContext.IsCancelled() )
+                                             throw aContext.CancelledError( "the board is unchanged" );
 
                                          return JSON{ { "skipped", skipped } };
                                      } );

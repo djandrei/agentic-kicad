@@ -33,6 +33,7 @@ false.
 | `CMakeLists.txt` | `option( KICAD_AGENTIC )`; `add_subdirectory( agentic )` after `kicad` (it adds sources to the kiface, `kicad` and `kicad-cli` targets, which must exist); `add_subdirectory( qa/tests/agentic )` after `qa` | 0 |
 | `include/kiface_ids.h` | `KIFACE_AGENT_PROVIDER` as the last `KIFACE_ADDR_ID`, so files built without the definition see the same values | 0 |
 | `pcbnew/pcbnew.cpp` | include of `agentic/pcb/pcb_agent_provider.h`; `case KIFACE_AGENT_PROVIDER` in `IfaceOrAddress` | 0 |
+| `pcbnew/autorouter/ar_autoplacer.cpp` | `getOptimalFPPlacement` returns `AR_ABORT_PLACEMENT` when the progress reporter is cancelled; upstream asks only between footprints, many seconds apart on a big board (6 lines) | after 15 |
 | `kicad/kicad_cli.cpp` | include of `agentic/cli/command_mcp.h`; the `mcp` command in `commandStack` | 1 |
 | `kicad/kicad.cpp` | command-line switches `--classic`, `--mcp-port`, `--project`; without `--classic`, `StartAgentViewerMode()` replaces the project manager frame | 1 |
 | `eeschema/eeschema.cpp` | include of `agentic/sch/sch_agent_provider.h`; `case KIFACE_AGENT_PROVIDER` in `IfaceOrAddress` (11 lines) | 3 |

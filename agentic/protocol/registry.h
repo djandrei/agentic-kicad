@@ -142,6 +142,10 @@ public:
 
     bool TimedOut() const { return m_state && m_state->TimedOut(); }
 
+    /// The error of a tool that stopped because IsCancelled(): whether the client or timeoutSeconds
+    /// stopped it, and aOutcome, what that left ("nothing was moved").
+    TOOL_ERROR CancelledError( const std::string& aOutcome ) const;
+
     void SetTimeout( double aSeconds )
     {
         if( m_state )

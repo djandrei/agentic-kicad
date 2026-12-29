@@ -1060,7 +1060,7 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                       throw TOOL_ERROR( "ngspice did not accept the circuit:\n" + utf8( reporter.GetMessages() ) );
 
                   if( cancelled )
-                      throw TOOL_ERROR( "Cancelled; ngspice was stopped.", JSON{ { "cancelled", true } } );
+                      throw aContext.CancelledError( "ngspice was stopped" );
 
                   if( state.console.find( "MIF-ERROR" ) != std::string::npos )
                   {

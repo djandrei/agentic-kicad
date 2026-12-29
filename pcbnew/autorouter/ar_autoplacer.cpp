@@ -540,6 +540,12 @@ int AR_AUTOPLACER::getOptimalFPPlacement( FOOTPRINT* aFootprint )
 
     for( ; m_curPosition.x < xylimit.x; m_curPosition.x += m_matrix.m_GridRouting )
     {
+#ifdef KICAD_AGENTIC
+        // One footprint can take many seconds on a big board.
+        if( m_progressReporter && m_progressReporter->IsCancelled() )
+            return AR_ABORT_PLACEMENT;
+#endif
+
         m_curPosition.y = initialPos.y;
 
         for( ; m_curPosition.y < xylimit.y; m_curPosition.y += m_matrix.m_GridRouting )

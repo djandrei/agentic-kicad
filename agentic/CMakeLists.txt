@@ -16,7 +16,7 @@ set_property( SOURCE ${CMAKE_SOURCE_DIR}/kicad/kicad.cpp ${CMAKE_SOURCE_DIR}/kic
               DIRECTORY ${CMAKE_SOURCE_DIR}/kicad
               APPEND PROPERTY COMPILE_DEFINITIONS KICAD_AGENTIC )
 
-set_property( SOURCE ${CMAKE_SOURCE_DIR}/pcbnew/pcbnew.cpp
+set_property( SOURCE ${CMAKE_SOURCE_DIR}/pcbnew/pcbnew.cpp ${CMAKE_SOURCE_DIR}/pcbnew/autorouter/ar_autoplacer.cpp
               DIRECTORY ${CMAKE_SOURCE_DIR}/pcbnew
               APPEND PROPERTY COMPILE_DEFINITIONS KICAD_AGENTIC )
 

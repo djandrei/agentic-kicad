@@ -914,7 +914,7 @@ Effect: read-only.
 
 ### `pcb_autoplace`
 
-Place footprints automatically inside the board outline with KiCad's autoplacer (by default the footprints that are off the board, or the ones listed). Locked footprints stay.
+Place footprints automatically inside the board outline with KiCad's autoplacer (by default the footprints that are off the board, or the ones listed). Locked footprints stay. It is slow: seconds per footprint on a board of a thousand, so hours for all of them. There, list a few per call or use pcb_move, and give timeoutSeconds (when it passes, nothing is moved).
 
 Effect: destructive.
 

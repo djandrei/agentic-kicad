@@ -116,6 +116,15 @@ void REQUEST_STATE::Progress( double aProgress, std::optional<double> aTotal, co
 }
 
 
+TOOL_ERROR TOOL_CONTEXT::CancelledError( const std::string& aOutcome ) const
+{
+    const bool timedOut = m_state && !m_state->WasCancelledByClient() && m_state->TimedOut();
+
+    return TOOL_ERROR( ( timedOut ? "Cancelled: timeoutSeconds passed; " : "Cancelled; " ) + aOutcome + ".",
+                       JSON{ { "cancelled", true }, { "timedOut", timedOut } } );
+}
+
+
 // readOnly, destructive, idempotent, openWorld
 const TOOL_HINTS TOOL_HINTS::READS{ true, false, true, false };
 const TOOL_HINTS TOOL_HINTS::READS_ONLINE{ true, false, true, true };
