@@ -434,6 +434,7 @@ JSON MCP_SERVER::onToolsCall( const JSON& aParams, const std::shared_ptr<REQUEST
         m_observer( name, args, result, millis );
     }
 
+    result.Shorten();
     return result.ToJson();
 }
 

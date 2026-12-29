@@ -68,6 +68,110 @@ TOOL_RESULT TOOL_RESULT::Error( const std::string& aMessage, JSON aData )
 }
 
 
+namespace
+{
+    constexpr size_t MIN_SHOWN = 20; ///< entries of a list that Shorten() keeps
+
+
+    std::string dataText( const JSON& aData )
+    {
+        return aData.dump( 2, ' ', false, JSON::error_handler_t::replace );
+    }
+
+
+    /// The list (array or keyed object) with the most text among those that can be cut, or null.
+    JSON* longestList( JSON& aValue, const std::string& aPath, std::string& aLongestPath, size_t& aLongest )
+    {
+        JSON* longest = nullptr;
+
+        if( aValue.is_structured() && aValue.size() > MIN_SHOWN && !aValue.begin()->is_number() )
+        {
+            const size_t length = dataText( aValue ).size();
+
+            if( length > aLongest )
+            {
+                longest = &aValue;
+                aLongestPath = aPath;
+                aLongest = length;
+            }
+        }
+
+        // A list within a longer one is shorter than it.
+        if( longest || !aValue.is_structured() )
+            return longest;
+
+        for( const auto& [key, value] : aValue.items() )
+        {
+            if( JSON* list = longestList( value, aPath.empty() ? key : aPath + "/" + key, aLongestPath, aLongest ) )
+                longest = list;
+        }
+
+        return longest;
+    }
+} // namespace
+
+
+void TOOL_RESULT::Shorten( size_t aMaxText )
+{
+    if( !structuredContent.is_object() )
+        return;
+
+    std::string text = dataText( structuredContent );
+
+    if( text.size() <= aMaxText )
+        return;
+
+    const auto item = std::find_if( content.begin(), content.end(),
+                                    [&]( const JSON& aItem )
+                                    {
+                                        return aItem.value( "text", "" ) == text;
+                                    } );
+
+    if( item == content.end() )
+        return;
+
+    JSON lists = JSON::object();
+
+    while( text.size() > aMaxText )
+    {
+        std::string path;
+        size_t      length = 0;
+        JSON*       list = nullptr;
+
+        for( const auto& [key, value] : structuredContent.items() )
+        {
+            if( JSON* found = longestList( value, key, path, length ) )
+                list = found;
+        }
+
+        if( !list )
+            break;
+
+        const size_t count = list->size();
+        const size_t excess = ( text.size() - aMaxText ) * count / length + 1;
+        const size_t shown = count > MIN_SHOWN + excess ? count - excess : MIN_SHOWN;
+
+        if( !lists.contains( path ) )
+            lists[path]["total"] = count;
+
+        lists[path]["shown"] = shown;
+        list->erase( std::next( list->begin(), shown ), list->end() );
+        text = dataText( structuredContent );
+    }
+
+    if( lists.empty() )
+        return;
+
+    structuredContent["shortened"] = {
+        { "lists", lists },
+        { "note", "The result was too long, so these lists hold only their first entries. For the rest, use offset and "
+                  "limit, a filter or smaller batches; a DRC or ERC report can be saved with output and read with "
+                  "file_read." }
+    };
+    ( *item )["text"] = dataText( structuredContent );
+}
+
+
 JSON TOOL_RESULT::ToJson() const
 {
     JSON j{ { "content", content }, { "isError", isError } };

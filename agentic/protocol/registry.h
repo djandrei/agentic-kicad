@@ -82,6 +82,18 @@ struct TOOL_RESULT
 
     static TOOL_RESULT Error( const std::string& aMessage, JSON aData = nullptr );
 
+    /// The text a client can take: Claude Code refuses results over 25,000 tokens, and identifiers
+    /// and numbers have two to three characters per token.
+    static constexpr size_t MAX_TEXT = 50000;
+
+    /**
+     * Cut the longest lists of a Data() result to their first entries until its text has at most
+     * aMaxText characters, and say so in "shortened": the client would refuse, and the agent lose,
+     * the whole result.  Lists of numbers (a signal's points) are kept, and at least 20 entries of
+     * each list, so a result can stay longer.
+     */
+    void Shorten( size_t aMaxText = MAX_TEXT );
+
     JSON ToJson() const;
 };
 

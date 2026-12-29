@@ -104,3 +104,45 @@ def test_a_timeout_leaves_the_board_unchanged( client, tmp_path, tool, arguments
     # The same call works when it has the time.
     ok( client, tool, dict( arguments, timeoutSeconds=60 ) )
     assert ( project / "pair.kicad_pcb" ).read_text() != before
+
+
+def grid( count, pitch=4, per_row=40 ):
+    """Resistors in rows, joined four to a net and all to GND."""
+    return [ ( f"R{i + 1}", 5 + i % per_row * pitch, 5 + i // per_row * pitch, ( f"N{i // 4}", "GND" ) )
+             for i in range( count ) ]
+
+
+def text_of( client, tool, arguments ):
+    result = client.call_tool( tool, arguments )
+    assert not result["isError"], result["content"][0]["text"]
+    return result["content"][0]["text"], result["structuredContent"]
+
+
+def test_long_results_are_shortened( client, tmp_path ):
+    """Clients refuse results that are too long, and the agent loses them."""
+    project = tmp_path / "many"
+    write_board( project, grid( 600 ), 170 )
+    ok( client, "project_open", { "path": str( project ) } )
+    LIMIT = 51000
+
+    text, page = text_of( client, "pcb_query", { "type": "footprint", "limit": 500 } )
+    shown = len( page["items"] )
+    assert len( text ) < LIMIT and page["total"] == 600
+    assert page["shortened"]["lists"]["items"] == { "shown": shown, "total": 500 }
+
+    # Paging goes on where the list was cut.
+    rest = text_of( client, "pcb_query", { "type": "footprint", "limit": 500, "offset": shown } )[1]
+    assert not { i["kiid"] for i in page["items"] } & { i["kiid"] for i in rest["items"] }
+
+    calls = [ { "tool": "pcb_move", "arguments": { "items": [ f"R{i + 1}" ], "delta": { "x": 0.5, "y": 0 } } }
+              for i in range( 400 ) ]
+    text, batch = text_of( client, "batch", { "calls": calls } )
+    assert len( text ) < LIMIT and batch["shortened"]["lists"]["results"]["total"] == 400
+    moved = text_of( client, "pcb_query", { "reference": "R400" } )[1]["items"][0]
+    assert moved["position"]["x"] == 5 + 399 % 40 * 4 + 0.5
+
+    # The saved report is whole.
+    text, drc = text_of( client, "pcb_drc", { "refillZones": False, "output": "drc.json" } )
+    report = json.loads( ( project / "drc.json" ).read_text() )
+    assert len( text ) < LIMIT and "shortened" in drc
+    assert drc["unconnectedCount"] == len( report["unconnected_items"] ) > len( drc["unconnected"] )

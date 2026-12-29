@@ -114,3 +114,9 @@ Every tool carries the MCP annotations `readOnlyHint`, `destructiveHint`,
 and ask before destructive ones. They describe the worst case of a tool's arguments:
 `sch_erc` and `pcb_drc` are not read-only because they can save a report, and `pcb_drc`
 saves the zones it refills.
+
+Clients limit how long a tool's result may be; Claude Code refuses one over 25,000 tokens.
+A result over 50,000 characters therefore has its longest lists cut to their first entries,
+and `shortened` then names each list with `shown` and `total`. Page with `offset` and
+`limit`, narrow the query, or save a DRC or ERC report with `output` and read it with
+`file_read`.

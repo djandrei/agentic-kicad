@@ -428,4 +428,49 @@ BOOST_AUTO_TEST_CASE( ResourcesAndPrompts )
 }
 
 
+BOOST_AUTO_TEST_CASE( LongResultsAreShortened )
+{
+    JSON violations = JSON::array(), series = JSON::array(), nets = JSON::object();
+
+    for( int i = 0; i < 1000; ++i )
+    {
+        violations.push_back( { { "id", i }, { "text", std::string( 200, 'x' ) } } );
+        series.push_back( i );
+        nets["net" + std::to_string( 1000 + i )] = { { "after", i } };
+    }
+
+    const JSON  data{ { "errors", 1000 }, { "violations", violations }, { "series", series }, { "nets", nets } };
+    TOOL_RESULT result = TOOL_RESULT::Data( data );
+    result.Shorten( 60000 );
+
+    const JSON& cut = result.structuredContent;
+    const auto  shown = cut["violations"].size();
+    BOOST_CHECK( shown >= 20 && shown < 1000 );
+    BOOST_CHECK_EQUAL( cut["violations"][shown - 1]["id"], shown - 1 );
+    BOOST_CHECK_EQUAL( cut["errors"], 1000 );
+    BOOST_CHECK_EQUAL( cut["shortened"]["lists"]["violations"]["shown"], shown );
+    BOOST_CHECK_EQUAL( cut["shortened"]["lists"]["violations"]["total"], 1000 );
+
+    // Points are of no use without all of them.
+    BOOST_CHECK_EQUAL( cut["series"].size(), 1000 );
+
+    // The text a client shows is the same data, close to the limit but not far below it.
+    const std::string text = result.content[0]["text"];
+    BOOST_CHECK( JSON::parse( text ) == cut );
+    BOOST_CHECK_LT( text.size(), 61000 );
+    BOOST_CHECK_GT( text.size(), 50000 );
+
+    // Keyed lists and lists within a list's entries are cut too, each to no fewer than 20.
+    result = TOOL_RESULT::Data( { { "results", { { { "nets", nets } }, { { "items", violations } } } } } );
+    result.Shorten( 1000 );
+    BOOST_CHECK_EQUAL( result.structuredContent["results"][0]["nets"].size(), 20 );
+    BOOST_CHECK_EQUAL( result.structuredContent["shortened"]["lists"]["results/1/items"]["shown"], 20 );
+
+    // Short results and errors are left alone.
+    result = TOOL_RESULT::Data( data );
+    result.Shorten( 1000000 );
+    BOOST_CHECK( result.structuredContent == data );
+}
+
+
 BOOST_AUTO_TEST_SUITE_END()
