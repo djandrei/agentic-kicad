@@ -415,6 +415,22 @@ SCH_NET_SNAPSHOT SCH_NET_SNAPSHOT::Take( SCHEMATIC& aSchematic )
         }
     }
 
+    // Power symbols that touch no part, wire or label: ERC reports them, although their name puts
+    // them on a net.  Another power symbol on the same point (PWR_FLAG) does not count.
+    for( const SCH_CONNECTIVITY::UNCONNECTED_PIN& unconnected : aSchematic.Connectivity().Engine().UnconnectedPins() )
+    {
+        std::optional<SCH_SHEET_PATH> path = hierarchy.GetSheetPathByKIIDPath( unconnected.sheet );
+
+        if( !path )
+            continue;
+
+        const SCH_PIN*    pin = dynamic_cast<const SCH_PIN*>( path->ResolveItem( unconnected.item ) );
+        const SCH_SYMBOL* symbol = pin ? dynamic_cast<const SCH_SYMBOL*>( pin->GetParentSymbol() ) : nullptr;
+
+        if( symbol && symbol->IsPower() )
+            snapshot.unconnectedPins.insert( SchPinId( pin, *path ) );
+    }
+
     return snapshot;
 }
 

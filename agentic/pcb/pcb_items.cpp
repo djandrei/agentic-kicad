@@ -167,9 +167,11 @@ PAD* PcbPad( BOARD& aBoard, const std::string& aHandle )
 
 nlohmann::json PcbItemJson( BOARD& aBoard, const BOARD_ITEM* aItem )
 {
-    nlohmann::json out{ { "kiid", utf8( aItem->m_Uuid.AsString() ) },
-                        { "type", utf8( aItem->GetClass() ) },
-                        { "layer", PcbLayerName( aBoard, aItem->GetLayer() ) } };
+    nlohmann::json out{ { "kiid", utf8( aItem->m_Uuid.AsString() ) }, { "type", utf8( aItem->GetClass() ) } };
+
+    // A zone on several layers has no layer of its own, only "layers".
+    if( aItem->GetLayer() != UNDEFINED_LAYER )
+        out["layer"] = PcbLayerName( aBoard, aItem->GetLayer() );
 
     if( const BOARD_CONNECTED_ITEM* connected = dynamic_cast<const BOARD_CONNECTED_ITEM*>( aItem ) )
         out["net"] = utf8( connected->GetNetname() );

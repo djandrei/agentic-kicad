@@ -576,3 +576,35 @@ def test_export_takes_a_file_name( client, tmp_path ):
     assert "several files" in fail( client, "pcb_export", { "format": "pdf", "output": "fab/board.pdf" } )
     assert ".csv" in fail( client, "pcb_export", { "format": "position", "output": "fab/parts.step" } )
     assert not ( project / "fab/board.pdf" ).exists() and not ( project / "fab/parts.step" ).exists()
+
+
+def test_power_symbols_count_as_unconnected_as_in_erc( client, tmp_path ):
+    new_project( client, tmp_path / "flag" )
+
+    def unconnected( result ):
+        return result["connectivity"]["unconnectedPins"]
+
+    def erc():
+        return [ v for v in ok( client, "sch_erc" )["violations"] if v["type"] == "pin_not_connected" ]
+
+    flag = ok( client, "sch_symbol_place", { "libId": "power:PWR_FLAG", "position": { "x": 100, "y": 100 } } )
+    label = ok( client, "sch_label_add", { "text": "GND", "kind": "power", "at": f"{flag['reference']}.1" } )
+    assert f"{label['reference']}.1" in unconnected( label )
+    assert len( erc() ) == len( unconnected( label ) )
+
+    # A part on the same net by name does not help; a wire to it does.
+    part = ok( client, "sch_symbol_place", { "libId": "Device:R", "position": { "x": 100, "y": 120 } } )
+    ok( client, "sch_no_connect_add", { "at": [ f"{part['reference']}.2" ] } )
+    wired = ok( client, "sch_connect", { "from": f"{label['reference']}.1", "to": f"{part['reference']}.1" } )
+    assert unconnected( wired ) == [] and erc() == []
+
+
+def test_zone_on_several_layers( client, tmp_path ):
+    led_board( client, tmp_path / "zones" )
+    outline = [ { "x": 102, "y": 102 }, { "x": 128, "y": 102 }, { "x": 128, "y": 118 }, { "x": 102, "y": 118 } ]
+    zone = ok( client, "pcb_zone_add", { "polygon": outline, "net": "GND", "layers": [ "F.Cu", "B.Cu" ] } )["created"]
+    assert zone["layers"] == [ "F.Cu", "B.Cu" ] and "layer" not in zone
+    assert "undefined" not in str( ok( client, "pcb_zones_fill" ) )
+
+    one = ok( client, "pcb_zone_add", { "polygon": outline, "net": "GND", "layers": [ "F.Cu" ] } )["created"]
+    assert one["layer"] == "F.Cu" and one["layers"] == [ "F.Cu" ]

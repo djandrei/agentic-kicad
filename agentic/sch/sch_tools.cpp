@@ -1294,7 +1294,8 @@ void RegisterSchEditTools( AGENT_SERVICES& aServices )
             { "sch_label_add",
               "Add a net label: kind local (this sheet), global (all sheets), hierarchical (to the parent sheet "
               "pin) or power (places the power symbol named text, e.g. GND or +3V3, from a library with power "
-              "symbols). at is a position or a pin (\"R1.1\"): on a pin the label sits on it and connects.",
+              "symbols). at is a position or a pin (\"R1.1\"): on a pin the label sits on it and connects. A power "
+              "symbol must touch a part's pin or a wire: on a PWR_FLAG alone it stays unconnected.",
               "sch",
               schSchema( { { "text", { { "type", "string" } } },
                            { "kind",
