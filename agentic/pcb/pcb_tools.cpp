@@ -320,172 +320,190 @@ void RegisterPcbEditTools( AGENT_SERVICES& aServices )
 
     // Setup ------------------------------------------------------------------------------------
 
-    tools.Add( { "pcb_update_from_schematic",
-                 "Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds "
-                 "missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates "
-                 "values and nets, removes footprints of deleted symbols. Their tracks and vias stay, as in KiCad: "
-                 "danglingCopper counts what now ends unconnected (pcb_cleanup removes it). Returns what changed. "
-                 "Every symbol needs its own reference: run sch_annotate first after reusing a sheet.",
-                 "pcb",
-                 pcbSchema( { { "deleteUnused",
-                                { { "type", "boolean" },
-                                  { "description", "Remove footprints with no symbol; default true." } } },
-                              { "replaceFootprints",
-                                { { "type", "boolean" },
-                                  { "description",
-                                    "Swap footprints whose symbol now names another; default true." } } } } ),
-                 [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
-                 {
-                     AGENT_PROJECT*     project = nullptr;
-                     BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
-                     const std::string  text = aServices.Netlist( *project );
+    tools.Add(
+            { "pcb_update_from_schematic",
+              "Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds "
+              "missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates "
+              "values and nets. Footprints with no symbol stay and are listed in footprintsWithoutSymbol: those "
+              "of deleted symbols, and mounting holes or logos placed by hand. Remove some with pcb_delete, or "
+              "all with deleteUnused. Tracks and vias of removed footprints stay, as in KiCad: danglingCopper "
+              "counts what now ends unconnected (pcb_cleanup removes it). Returns what changed. "
+              "Every symbol needs its own reference: run sch_annotate first after reusing a sheet.",
+              "pcb",
+              pcbSchema(
+                      { { "deleteUnused",
+                          { { "type", "boolean" },
+                            { "description",
+                              "Remove every footprint with no symbol, also mounting holes; default false." } } },
+                        { "replaceFootprints",
+                          { { "type", "boolean" },
+                            { "description", "Swap footprints whose symbol now names another; default true." } } } } ),
+              [&aServices]( const JSON& aArgs, TOOL_CONTEXT& aContext )
+              {
+                  AGENT_PROJECT*     project = nullptr;
+                  BOARD_DOC_SESSION& s = session( aServices, aArgs, &project );
+                  const std::string  text = aServices.Netlist( *project );
 
-                     NETLIST netlist;
+                  NETLIST netlist;
 
-                     try
-                     {
-                         KICAD_NETLIST_READER reader( new STRING_LINE_READER( text, wxS( "schematic netlist" ) ),
-                                                      &netlist );
-                         reader.LoadNetlist();
-                     }
-                     catch( const IO_ERROR& e )
-                     {
-                         throw TOOL_ERROR( "The schematic netlist could not be read: " + utf8( e.What() ) );
-                     }
+                  try
+                  {
+                      KICAD_NETLIST_READER reader( new STRING_LINE_READER( text, wxS( "schematic netlist" ) ),
+                                                   &netlist );
+                      reader.LoadNetlist();
+                  }
+                  catch( const IO_ERROR& e )
+                  {
+                      throw TOOL_ERROR( "The schematic netlist could not be read: " + utf8( e.What() ) );
+                  }
 
-                     // The updater loads footprints through KiCad's process-wide adapter: those the
-                     // symbols name, and those their variants name in the Footprint field.  A footprint
-                     // named without its library is looked for in every library.
-                     std::set<wxString> libraries;
-                     bool               anyLibrary = false;
-                     const wxString     footprintField = GetDefaultFieldName( FIELD_T::FOOTPRINT, UNTRANSLATED );
+                  // The updater loads footprints through KiCad's process-wide adapter: those the
+                  // symbols name, and those their variants name in the Footprint field.  A footprint
+                  // named without its library is looked for in every library.
+                  std::set<wxString> libraries;
+                  bool               anyLibrary = false;
+                  const wxString     footprintField = GetDefaultFieldName( FIELD_T::FOOTPRINT, UNTRANSLATED );
 
-                     auto addLibrary = [&]( const LIB_ID& aId )
-                     {
-                         if( aId.GetLibItemName().empty() )
-                             return;
+                  auto addLibrary = [&]( const LIB_ID& aId )
+                  {
+                      if( aId.GetLibItemName().empty() )
+                          return;
 
-                         if( aId.GetLibNickname().empty() )
-                             anyLibrary = true;
-                         else
-                             libraries.insert( aId.GetLibNickname().wx_str() );
-                     };
+                      if( aId.GetLibNickname().empty() )
+                          anyLibrary = true;
+                      else
+                          libraries.insert( aId.GetLibNickname().wx_str() );
+                  };
 
-                     for( unsigned i = 0; i < netlist.GetCount(); ++i )
-                     {
-                         COMPONENT* component = netlist.GetComponent( i );
-                         addLibrary( component->GetFPID() );
+                  for( unsigned i = 0; i < netlist.GetCount(); ++i )
+                  {
+                      COMPONENT* component = netlist.GetComponent( i );
+                      addLibrary( component->GetFPID() );
 
-                         for( const auto& [name, variant] : component->GetVariants() )
-                         {
-                             auto   field = variant.m_fields.find( footprintField );
-                             LIB_ID id;
+                      for( const auto& [name, variant] : component->GetVariants() )
+                      {
+                          auto   field = variant.m_fields.find( footprintField );
+                          LIB_ID id;
 
-                             if( field != variant.m_fields.end() && id.Parse( field->second, true ) < 0 )
-                                 addLibrary( id );
-                         }
-                     }
+                          if( field != variant.m_fields.end() && id.Parse( field->second, true ) < 0 )
+                              addLibrary( id );
+                      }
+                  }
 
-                     PROJECT_PCB::FootprintLibAdapter( &project->KicadProject() );
+                  PROJECT_PCB::FootprintLibAdapter( &project->KicadProject() );
 
-                     if( anyLibrary )
-                         project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT );
-                     else
-                         project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT, libraries );
+                  if( anyLibrary )
+                      project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT );
+                  else
+                      project->ActivateGlobalLibraryTables( LIBRARY_TABLE_TYPE::FOOTPRINT, libraries );
 
-                     JSON result = PcbMutate(
-                             *project, s, "pcb_update_from_schematic", aArgs, true,
-                             [&]( BOARD_COMMIT& ) -> JSON
-                             {
-                                 // Footprints are told apart by UUID: a renumbered one keeps it (so it is
-                                 // not new), and so does one whose package is swapped.
-                                 std::map<KIID, wxString> before;
+                  JSON result = PcbMutate(
+                          *project, s, "pcb_update_from_schematic", aArgs, true,
+                          [&]( BOARD_COMMIT& ) -> JSON
+                          {
+                              // Footprints are told apart by UUID: a renumbered one keeps it (so it is
+                              // not new), and so does one whose package is swapped.
+                              std::map<KIID, wxString> before;
 
-                                 for( FOOTPRINT* fp : s.Board().Footprints() )
-                                     before[fp->m_Uuid] = fp->GetReference();
+                              for( FOOTPRINT* fp : s.Board().Footprints() )
+                                  before[fp->m_Uuid] = fp->GetReference();
 
-                                 WX_STRING_REPORTER    reporter;
-                                 BOARD_NETLIST_UPDATER updater( s.ToolManager(), &s.Board() );
-                                 updater.SetReporter( &reporter );
-                                 updater.SetIsDryRun( false );
-                                 updater.SetDeleteUnusedFootprints( aArgs.value( "deleteUnused", true ) );
-                                 updater.SetReplaceFootprints( aArgs.value( "replaceFootprints", true ) );
-                                 updater.SetLookupByTimestamp( true );
+                              WX_STRING_REPORTER    reporter;
+                              BOARD_NETLIST_UPDATER updater( s.ToolManager(), &s.Board() );
+                              updater.SetReporter( &reporter );
+                              updater.SetIsDryRun( false );
+                              updater.SetDeleteUnusedFootprints( aArgs.value( "deleteUnused", false ) );
+                              updater.SetReplaceFootprints( aArgs.value( "replaceFootprints", true ) );
+                              updater.SetLookupByTimestamp( true );
 
-                                 if( !updater.UpdateNetlist( netlist ) )
-                                     throw TOOL_ERROR( "The update failed:\n" + utf8( reporter.GetMessages() ) );
+                              if( !updater.UpdateNetlist( netlist ) )
+                                  throw TOOL_ERROR( "The update failed:\n" + utf8( reporter.GetMessages() ) );
 
-                                 // New footprints land at the origin: line them up so they can be seen.
-                                 JSON added = JSON::array();
-                                 int  x = PcbIu( 10 );
+                              // New footprints land at the origin: line them up so they can be seen.
+                              JSON added = JSON::array();
+                              int  x = PcbIu( 10 );
 
-                                 std::set<KIID> after;
+                              std::set<KIID> after;
 
-                                 for( FOOTPRINT* fp : s.Board().Footprints() )
-                                 {
-                                     after.insert( fp->m_Uuid );
+                              for( FOOTPRINT* fp : s.Board().Footprints() )
+                              {
+                                  after.insert( fp->m_Uuid );
 
-                                     if( before.count( fp->m_Uuid ) )
-                                         continue;
+                                  if( before.count( fp->m_Uuid ) )
+                                      continue;
 
-                                     BOX2I box = fp->GetBoundingBox( false );
-                                     fp->SetPosition( VECTOR2I( x + box.GetWidth() / 2, PcbIu( 10 ) ) );
-                                     x += box.GetWidth() + PcbIu( 2 );
-                                     added.push_back( utf8( fp->GetReference() ) );
-                                 }
+                                  BOX2I box = fp->GetBoundingBox( false );
+                                  fp->SetPosition( VECTOR2I( x + box.GetWidth() / 2, PcbIu( 10 ) ) );
+                                  x += box.GetWidth() + PcbIu( 2 );
+                                  added.push_back( utf8( fp->GetReference() ) );
+                              }
 
-                                 JSON removed = JSON::array();
+                              JSON removed = JSON::array();
 
-                                 for( const auto& [uuid, reference] : before )
-                                 {
-                                     if( !after.count( uuid ) )
-                                         removed.push_back( utf8( reference ) );
-                                 }
+                              for( const auto& [uuid, reference] : before )
+                              {
+                                  if( !after.count( uuid ) )
+                                      removed.push_back( utf8( reference ) );
+                              }
 
-                                 s.Board().BuildConnectivity();
-                                 s.MarkModified();
+                              // What deleteUnused would remove; board-only footprints are never unused.
+                              JSON withoutSymbol = JSON::array();
 
-                                 // Removed footprints leave their tracks and vias behind, as in KiCad.
-                                 int          dangling = 0;
-                                 JSON         danglingArgs{ { "shorts", false },
-                                                            { "redundantVias", false },
-                                                            { "mergeSegments", false },
-                                                            { "dangling", true },
-                                                            { "danglingVias", true } };
-                                 BOARD_COMMIT probe( s.ToolManager() );
+                              for( FOOTPRINT* fp : s.Board().Footprints() )
+                              {
+                                  COMPONENT* component = netlist.GetComponentByPath( fp->GetPath() );
+                                  const bool onBoard =
+                                          component && !component->GetProperties().count( wxT( "exclude_from_board" ) );
 
-                                 for( const auto& item : runCleaner( s.Board(), probe, danglingArgs, true ) )
-                                 {
-                                     if( item->GetErrorCode() == CLEANUP_DANGLING_TRACK
-                                         || item->GetErrorCode() == CLEANUP_DANGLING_VIA )
-                                     {
-                                         dangling++;
-                                     }
-                                 }
+                                  if( !onBoard && !fp->IsBoardOnly() )
+                                      withoutSymbol.push_back( utf8( fp->GetReference() ) );
+                              }
 
-                                 wxString          log = reporter.GetMessages();
-                                 JSON              lines = JSON::array();
-                                 wxStringTokenizer tokens( log, wxS( "\n" ) );
+                              s.Board().BuildConnectivity();
+                              s.MarkModified();
 
-                                 while( tokens.HasMoreTokens() )
-                                     lines.push_back( utf8( tokens.GetNextToken() ) );
+                              // Removed footprints leave their tracks and vias behind, as in KiCad.
+                              int          dangling = 0;
+                              JSON         danglingArgs{ { "shorts", false },
+                                                         { "redundantVias", false },
+                                                         { "mergeSegments", false },
+                                                         { "dangling", true },
+                                                         { "danglingVias", true } };
+                              BOARD_COMMIT probe( s.ToolManager() );
 
-                                 JSON out{ { "footprintsAdded", added },
-                                           { "footprintsRemoved", removed },
-                                           { "report", lines },
-                                           { "footprints", s.Board().Footprints().size() },
-                                           { "danglingCopper", dangling } };
+                              for( const auto& item : runCleaner( s.Board(), probe, danglingArgs, true ) )
+                              {
+                                  if( item->GetErrorCode() == CLEANUP_DANGLING_TRACK
+                                      || item->GetErrorCode() == CLEANUP_DANGLING_VIA )
+                                  {
+                                      dangling++;
+                                  }
+                              }
 
-                                 if( dangling > 0 )
-                                     out["note"] = std::to_string( dangling )
-                                                   + " tracks or vias now end unconnected (copper of removed "
-                                                     "footprints); pcb_cleanup removes them.";
+                              wxString          log = reporter.GetMessages();
+                              JSON              lines = JSON::array();
+                              wxStringTokenizer tokens( log, wxS( "\n" ) );
 
-                                 return out;
-                             } );
+                              while( tokens.HasMoreTokens() )
+                                  lines.push_back( utf8( tokens.GetNextToken() ) );
 
-                     return TOOL_RESULT::Data( result );
-                 } } );
+                              JSON out{ { "footprintsAdded", added },
+                                        { "footprintsRemoved", removed },
+                                        { "footprintsWithoutSymbol", withoutSymbol },
+                                        { "report", lines },
+                                        { "footprints", s.Board().Footprints().size() },
+                                        { "danglingCopper", dangling } };
+
+                              if( dangling > 0 )
+                                  out["note"] = std::to_string( dangling )
+                                                + " tracks or vias now end unconnected (copper of removed "
+                                                  "footprints); pcb_cleanup removes them.";
+
+                              return out;
+                          } );
+
+                  return TOOL_RESULT::Data( result );
+              } } );
 
     tools.Add( { "pcb_query",
                  "List board items, filtered by type (footprint, track, arc, via, pad, zone, graphic, text, net), "

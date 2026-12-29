@@ -1315,13 +1315,13 @@ Effect: read-only.
 
 ### `pcb_update_from_schematic`
 
-Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates values and nets, removes footprints of deleted symbols. Their tracks and vias stay, as in KiCad: danglingCopper counts what now ends unconnected (pcb_cleanup removes it). Returns what changed. Every symbol needs its own reference: run sch_annotate first after reusing a sheet.
+Update the board from the project's schematic, as KiCad's Update PCB from Schematic does: adds missing footprints (from the symbols' footprint fields, placed in a row near the origin), updates values and nets. Footprints with no symbol stay and are listed in footprintsWithoutSymbol: those of deleted symbols, and mounting holes or logos placed by hand. Remove some with pcb_delete, or all with deleteUnused. Tracks and vias of removed footprints stay, as in KiCad: danglingCopper counts what now ends unconnected (pcb_cleanup removes it). Returns what changed. Every symbol needs its own reference: run sch_annotate first after reusing a sheet.
 
 Effect: destructive.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `deleteUnused` | boolean |  | Remove footprints with no symbol; default true. |
+| `deleteUnused` | boolean |  | Remove every footprint with no symbol, also mounting holes; default false. |
 | `file` | string |  | Board (project-relative); default the project's board. |
 | `force` | boolean |  |  |
 | `replaceFootprints` | boolean |  | Swap footprints whose symbol now names another; default true. |

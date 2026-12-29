@@ -471,7 +471,7 @@ def test_update_keeps_renumbered_parts_and_reports_left_copper( client, tmp_path
     assert position( ok( client, "pcb_query", { "reference": "R7" } )["items"][0] ) == ( 110, 110 )
 
     ok( client, "sch_delete", { "items": [ "D1" ] } )
-    update = ok( client, "pcb_update_from_schematic" )
+    update = ok( client, "pcb_update_from_schematic", { "deleteUnused": True } )
     assert update["footprintsRemoved"] == [ "D1" ] and update["danglingCopper"] > 0, update
     assert "pcb_cleanup" in update["note"]
 
@@ -608,3 +608,25 @@ def test_zone_on_several_layers( client, tmp_path ):
 
     one = ok( client, "pcb_zone_add", { "polygon": outline, "net": "GND", "layers": [ "F.Cu" ] } )["created"]
     assert one["layer"] == "F.Cu" and one["layers"] == [ "F.Cu" ]
+
+
+def test_update_keeps_footprints_without_a_symbol( client, tmp_path ):
+    """Mounting holes placed by hand were removed by every update."""
+    led_board( client, tmp_path / "holes" )
+    ok( client, "lib_create", { "type": "footprint", "name": "Fps" } )
+    ok( client, "fp_create", { "library": "Fps", "name": "HOLE" } )
+    ok( client, "pcb_footprint_place", { "footprint": "Fps:HOLE", "reference": "H1",
+                                         "position": { "x": 105, "y": 105 } } )
+
+    update = ok( client, "pcb_update_from_schematic" )
+    assert update["footprintsRemoved"] == [] and update["footprintsWithoutSymbol"] == [ "H1" ]
+    assert position( ok( client, "pcb_query", { "reference": "H1" } )["items"][0] ) == ( 105, 105 )
+
+    # The part of a deleted symbol stays too, until it is asked to go.
+    ok( client, "sch_delete", { "items": [ "D1" ] } )
+    update = ok( client, "pcb_update_from_schematic" )
+    assert update["footprintsRemoved"] == [] and sorted( update["footprintsWithoutSymbol"] ) == [ "D1", "H1" ]
+
+    update = ok( client, "pcb_update_from_schematic", { "deleteUnused": True } )
+    assert sorted( update["footprintsRemoved"] ) == [ "D1", "H1" ] and update["footprintsWithoutSymbol"] == []
+    assert update["footprints"] == 1
