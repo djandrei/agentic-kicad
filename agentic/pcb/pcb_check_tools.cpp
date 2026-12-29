@@ -404,6 +404,19 @@ namespace
         board.DeleteMARKERs( true, true );
         engine->RunTests( EDA_UNITS::MM, false, false );
         engine->ClearViolationHandler();
+
+        // KiCad stops listing violations of a type at a limit, and says nothing about it.
+        JSON limited = JSON::array();
+
+        for( int code = DRCE_FIRST; code <= DRCE_LAST; ++code )
+        {
+            if( board.GetDesignSettings().Ignore( code ) || engine->GetErrorLimit( code ) > 0 )
+                continue;
+
+            if( std::shared_ptr<DRC_ITEM> item = DRC_ITEM::Create( code ) )
+                limited.push_back( utf8( item->GetSettingsKey() ) );
+        }
+
         engine->SetDrawingSheet( nullptr );
         engine->SetProgressReporter( nullptr );
         markers.Push( wxS( "DRC" ), SKIP_UNDO | SKIP_SET_DIRTY );
@@ -430,15 +443,24 @@ namespace
         const std::string reportText = FILE_STORE::ReadFile( file );
         JSON              parsed = JSON::parse( reportText );
         int               errors = 0;
+        JSON              byType = JSON::object();
 
         for( const JSON& v : parsed.value( "violations", JSON::array() ) )
+        {
+            const std::string type = v.value( "type", "" );
             errors += v.value( "severity", "" ) == "error";
+            byType[type] = byType.value( type, 0 ) + 1;
+        }
 
         JSON out{ { "errors", errors },
                   { "violations", parsed.value( "violations", JSON::array() ) },
                   { "unconnected", parsed.value( "unconnected_items", JSON::array() ) } };
         out["violationCount"] = out["violations"].size();
+        out["violationsByType"] = byType;
         out["unconnectedCount"] = out["unconnected"].size();
+
+        if( !limited.empty() )
+            out["limitReached"] = limited;
 
         if( !aOutput.empty() )
         {
@@ -552,7 +574,9 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
     tools.Add( { "pcb_drc",
                  "Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected "
                  "items with their positions and item KIIDs. refillZones (default true) fills zones first and saves "
-                 "the fills. Markers show in the viewer. output saves the report to a file.",
+                 "the fills. Markers show in the viewer. output saves the report to a file. KiCad lists only so many "
+                 "violations of one type (199 of most); limitReached names the types that can have more: fix some "
+                 "and run it again.",
                  "pcb",
                  pcbSchema( { { "refillZones", { { "type", "boolean" } } },
                               { "severity", { { "type", "string" }, { "enum", { "default", "all" } } } },

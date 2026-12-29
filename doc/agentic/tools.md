@@ -989,7 +989,7 @@ Effect: destructive.
 
 ### `pcb_drc`
 
-Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected items with their positions and item KIIDs. refillZones (default true) fills zones first and saves the fills. Markers show in the viewer. output saves the report to a file.
+Run the design rule check (as kicad-cli pcb drc does) and return the violations and unconnected items with their positions and item KIIDs. refillZones (default true) fills zones first and saves the fills. Markers show in the viewer. output saves the report to a file. KiCad lists only so many violations of one type (199 of most); limitReached names the types that can have more: fix some and run it again.
 
 Effect: not destructive, repeatable.
 

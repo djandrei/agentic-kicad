@@ -146,3 +146,20 @@ def test_long_results_are_shortened( client, tmp_path ):
     report = json.loads( ( project / "drc.json" ).read_text() )
     assert len( text ) < LIMIT and "shortened" in drc
     assert drc["unconnectedCount"] == len( report["unconnected_items"] ) > len( drc["unconnected"] )
+
+
+def test_drc_says_when_kicad_stopped_listing( client, tmp_path ):
+    project = tmp_path / "tight"
+    write_board( project, grid( 300, pitch=2.5 ), 110 )
+    ok( client, "project_open", { "path": str( project ) } )
+
+    drc = ok( client, "pcb_drc", { "refillZones": False } )
+    assert drc["violationsByType"]["courtyards_overlap"] == 199
+    assert drc["unconnectedCount"] == 499
+    full = { kind for kind, count in drc["violationsByType"].items() if count == 199 }
+    assert set( drc["limitReached"] ) == full | { "unconnected_items" }
+    assert sum( drc["violationsByType"].values() ) == drc["violationCount"]
+
+    ok( client, "pcb_delete", { "items": [ f"R{i + 1}" for i in range( 0, 300, 2 ) ] } )
+    drc = ok( client, "pcb_drc", { "refillZones": False } )
+    assert "courtyards_overlap" not in drc["violationsByType"] and "limitReached" not in drc
