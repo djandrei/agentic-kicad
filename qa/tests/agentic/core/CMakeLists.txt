@@ -7,6 +7,7 @@ add_executable( qa_agentic_core
     test_agent_host.cpp
     test_stage2.cpp
     test_stage3.cpp
+    test_memory_limit.cpp
 )
 
 target_include_directories( qa_agentic_core PRIVATE

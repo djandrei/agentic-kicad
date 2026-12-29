@@ -21,6 +21,7 @@
 #include <agentic/core/agent_project.h>
 #include <agentic/core/core_tools.h>
 #include <agentic/core/file_store.h>
+#include <agentic/core/memory_limit.h>
 #include <agentic/core/services.h>
 #include <agentic/sch/sch_doc_session.h>
 #include <agentic/sch/sch_items.h>
@@ -524,10 +525,53 @@ namespace
     }
 
 
+    /**
+     * Tells when a running analysis is about to fill the memory: the kernel would kill the process,
+     * and with it every open project.
+     */
+    class MEMORY_WATCH
+    {
+    public:
+        MEMORY_WATCH() :
+                m_start( AvailableMemory() )
+        {
+        }
+
+        bool Full()
+        {
+            const std::optional<uint64_t> now = m_start ? AvailableMemory() : std::nullopt;
+
+            if( !now || *now >= *m_start )
+                return false;
+
+            m_left = *now;
+            m_used = *m_start - *now;
+
+            // Reading the results back copies a vector or two, a part of what the run used.  A run
+            // that used little is not what fills the memory.
+            return m_used > 64 * MB && m_left < 256 * MB + m_used / 4;
+        }
+
+        std::string Text() const
+        {
+            return "it had taken " + std::to_string( m_used / MB ) + " MB and " + std::to_string( m_left / MB )
+                   + " MB were left";
+        }
+
+    private:
+        static constexpr uint64_t MB = 1024 * 1024;
+
+        std::optional<uint64_t> m_start;
+        uint64_t                m_used = 0;
+        uint64_t                m_left = 0;
+    };
+
+
     void requireRun( const SIM_STATE& aState )
     {
         if( aState.runs == 0 )
-            throw TOOL_ERROR( "Nothing simulated yet; call sim_run." );
+            throw TOOL_ERROR( "No results to read; call sim_run (a run replaces the results of the one before, also "
+                              "another project's)." );
     }
 
 
@@ -713,10 +757,27 @@ namespace
 } // namespace
 
 
+namespace
+{
+    std::map<std::string, SIM_STATE>& simStates()
+    {
+        static std::map<std::string, SIM_STATE> states;
+        return states;
+    }
+
+
+    /// The simulator is shared: a new run takes the results of every project's last one.
+    void dropSimResults()
+    {
+        for( auto& [root, state] : simStates() )
+            state.runs = 0;
+    }
+} // namespace
+
+
 SIM_STATE& SimState( AGENT_PROJECT& aProject )
 {
-    static std::map<std::string, SIM_STATE> states;
-    return states[aProject.Root().string()];
+    return simStates()[aProject.Root().string()];
 }
 
 
@@ -992,7 +1053,9 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
             { "sim_run",
               "Simulate the project's schematic with ngspice: the analysis set by sim_analysis_set, an analysis "
               "given here, or the sheet's directive. Returns the vectors made (an op analysis returns its values). "
-              "Cancel or timeoutSeconds stops ngspice.",
+              "Cancel or timeoutSeconds stops ngspice; there is no time limit otherwise. All points are kept in "
+              "memory (8 bytes per point and vector), and a run that would fill it is stopped: a transient makes at "
+              "least stop / step points.",
               "sim",
               ProjectToolSchema( { { "analysis", { { "type", "string" } } },
                                    { "timeoutSeconds", { { "type", "number" }, { "minimum", 0 } } } } ),
@@ -1020,6 +1083,10 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                       settings->SetCompatibilityMode( NGSPICE_COMPATIBILITY_MODE::LT_PSPICE );
 
                   SETTINGS_LOAN loan( *sim, settings );
+
+                  // ngspice keeps every run's results until told otherwise.
+                  dropSimResults();
+                  sim->Clean();
                   sim->Init();
 
                   WX_STRING_REPORTER console;
@@ -1030,6 +1097,9 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                                                      wx( project.Root().string() ), reporter );
 
                   bool           cancelled = false;
+                  bool           memoryFull = false;
+                  MEMORY_WATCH   memory;
+                  int            polls = 0;
                   START_LISTENER listener;
                   sim->SetSimStateListener( &listener );
 
@@ -1039,11 +1109,18 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                       {
                           wxMilliSleep( 5 );
 
-                          if( listener.m_started && aContext.IsCancelled() && !cancelled )
-                          {
+                          if( !listener.m_started || cancelled || memoryFull )
+                              continue;
+
+                          // Clients give up on a call that is silent for minutes.
+                          if( ++polls % 1000 == 0 )
+                              aContext.Progress( polls / 1000, std::nullopt, "Simulating" );
+
+                          cancelled = aContext.IsCancelled();
+                          memoryFull = !cancelled && polls % 20 == 0 && memory.Full();
+
+                          if( cancelled || memoryFull )
                               sim->Stop();
-                              cancelled = true;
-                          }
                       } while( !listener.m_started || sim->IsRunning() );
                   }
 
@@ -1059,8 +1136,19 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                   if( !attached )
                       throw TOOL_ERROR( "ngspice did not accept the circuit:\n" + utf8( reporter.GetMessages() ) );
 
-                  if( cancelled )
-                      throw aContext.CancelledError( "ngspice was stopped" );
+                  if( cancelled || memoryFull )
+                  {
+                      sim->Clean();
+                      const std::string advice = "; for fewer points use a larger step (and maximum step), a shorter "
+                                                 "time, or a later start of saving";
+
+                      if( cancelled )
+                          throw aContext.CancelledError( "ngspice was stopped" + advice );
+
+                      throw TOOL_ERROR( "ngspice was stopped before the results filled the memory: " + memory.Text()
+                                                + advice + ".",
+                                        JSON{ { "memoryFull", true } } );
+                  }
 
                   if( state.console.find( "MIF-ERROR" ) != std::string::npos )
                   {
@@ -1113,8 +1201,8 @@ void RegisterSimulatorTools( AGENT_SERVICES& aServices )
                   for( const std::string& name : vectors )
                   {
                       std::vector<double> real = sim->GetRealVector( name );
-                      std::vector<double> gain = real.empty() ? sim->GetGainVector( name ) : real;
-                      list.push_back( { { "name", name }, { "points", gain.size() } } );
+                      const size_t        points = real.empty() ? sim->GetGainVector( name ).size() : real.size();
+                      list.push_back( { { "name", name }, { "points", points } } );
 
                       if( type == ST_OP && !real.empty() )
                           values[name] = real.front();

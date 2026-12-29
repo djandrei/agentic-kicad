@@ -74,6 +74,7 @@ add_library( agentic_core STATIC
     core/library_index.cpp
     core/library_tools.cpp
     core/main_queue.cpp
+    core/memory_limit.cpp
     core/message_log.cpp
     core/pcm_tools.cpp
     core/progress.cpp

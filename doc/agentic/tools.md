@@ -876,7 +876,7 @@ Effect: read-only.
 
 ### `sim_run`
 
-Simulate the project's schematic with ngspice: the analysis set by sim_analysis_set, an analysis given here, or the sheet's directive. Returns the vectors made (an op analysis returns its values). Cancel or timeoutSeconds stops ngspice.
+Simulate the project's schematic with ngspice: the analysis set by sim_analysis_set, an analysis given here, or the sheet's directive. Returns the vectors made (an op analysis returns its values). Cancel or timeoutSeconds stops ngspice; there is no time limit otherwise. All points are kept in memory (8 bytes per point and vector), and a run that would fill it is stopped: a transient makes at least stop / step points.
 
 Effect: not destructive, repeatable.
 

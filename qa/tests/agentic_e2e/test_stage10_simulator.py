@@ -133,8 +133,39 @@ def test_cancel_long_transient( client ):
     assert result["isError"] and "ancel" in result["content"][0]["text"]
     assert time.time() - started < 15
 
+    assert "timeoutSeconds passed" in result["content"][0]["text"] and result["structuredContent"]["timedOut"]
+    assert "sim_run" in fail( client, "sim_vectors" )
+
     # ngspice is usable again after the stop.
     ok( client, "sim_run", { "analysis": ".op" } )
+
+
+def test_long_run_reports_progress( client ):
+    """A silent call is given up by clients after some minutes."""
+    ok( client, "sim_model_set", { "item": "V1", "device": "V", "type": "SIN", "params": "dc=0 ampl=1 f=1k" } )
+    client.request( "tools/call", { "name": "sim_run", "arguments": { "analysis": ".tran 1n 10", "timeoutSeconds": 12 } },
+                    meta={ "progressToken": "run" } )
+    progress = [ n["params"]["progress"] for n in client.notifications if n["method"] == "notifications/progress" ]
+    assert progress == list( range( 1, len( progress ) + 1 ) ) and progress
+
+
+def resident( client ):
+    with open( f"/proc/{client.proc.pid}/status" ) as f:
+        return next( int( line.split()[1] ) / 1024 for line in f if line.startswith( "VmRSS" ) )
+
+
+@pytest.mark.skipif( not os.path.exists( "/proc/self/status" ), reason="reads /proc" )
+def test_a_run_replaces_the_results_of_the_last_one( client, tmp_path ):
+    ok( client, "sim_run", { "analysis": ".tran 1n 1m 0 1n" } )
+    first = resident( client )
+    ok( client, "sim_run", { "analysis": ".op" } )
+    assert first - resident( client ) > 40  # MB: a million points of nine vectors, 8 bytes each
+
+    # Another project's run takes them too: they are not to be read as this project's.
+    rc_lowpass( client, tmp_path / "other" )
+    ok( client, "sim_run", { "analysis": ".op" } )
+    assert "another project" in fail( client, "sim_vectors", { "project": str( tmp_path / "rc" ) } )
+    assert ok( client, "sim_vectors", { "project": str( tmp_path / "other" ) } )["total"] > 0
 
 
 def test_simulate_after_closing_a_simulated_project( client, tmp_path ):
