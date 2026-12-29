@@ -23,10 +23,10 @@
 
 #include <atomic>
 #include <csignal>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 
-#include <wx/crt.h>
 #include <wx/timer.h>
 
 
@@ -94,7 +94,8 @@ wxFrame* StartAgentViewerMode( KIWAY* aKiway, const AGENT_LAUNCH_OPTIONS& aOptio
         }
         catch( const std::exception& e )
         {
-            wxFprintf( stderr, "Cannot open the project %s: %s\n", aOptions.project, e.what() );
+            std::fprintf( stderr, "Cannot open the project %s: %s\n", aOptions.project.utf8_string().c_str(),
+                          e.what() );
         }
     }
 

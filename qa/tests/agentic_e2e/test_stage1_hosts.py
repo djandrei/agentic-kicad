@@ -115,6 +115,18 @@ def test_kicad_viewer_mode_http( isolated_env ):
 
 
 @pytest.mark.skipif( not os.environ.get( "DISPLAY" ), reason="needs a display (run under xvfb-run)" )
+def test_kicad_viewer_mode_prints_its_url_after_a_gtk_warning( isolated_env ):
+    # GTK writes "Failed to load module" to stderr first, which made the URL and token disappear.
+    env = dict( isolated_env, GDK_BACKEND="x11", GTK_MODULES="no-such-module" )
+    proc, url, token = start_http_server( [ KICAD_BIN, "--mcp-port", "0" ], env, timeout=30 )
+
+    try:
+        HttpClient( url, token ).initialize()
+    finally:
+        stop( proc )
+
+
+@pytest.mark.skipif( not os.environ.get( "DISPLAY" ), reason="needs a display (run under xvfb-run)" )
 def test_kicad_viewer_mode_token_management( isolated_env ):
     """Tokens made in the hub's Access Tokens dialog connect; deleted ones are refused at once."""
     env = dict( isolated_env, AGENTIC_TEST_HOOKS="1" )

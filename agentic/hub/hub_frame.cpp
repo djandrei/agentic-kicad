@@ -26,7 +26,6 @@
 #include <agentic/viewer_shell/agent_viewer.h>
 
 #include <wx/button.h>
-#include <wx/crt.h>
 #include <wx/datetime.h>
 #include <wx/listbox.h>
 #include <wx/listctrl.h>
@@ -37,6 +36,7 @@
 #include <wx/utils.h>
 #include <wx/wrapsizer.h>
 
+#include <cstdio>
 #include <cstdlib>
 
 
@@ -238,15 +238,17 @@ bool HUB_FRAME::StartServer( int aPort )
     }
     catch( const std::exception& e )
     {
-        wxFprintf( stderr, "%s\n", e.what() );
+        std::fprintf( stderr, "%s\n", e.what() );
         return false;
     }
 
     wxString command = ConnectCommand( m_transport->Url(), options.token );
 
-    wxFprintf( stderr, "Agentic-KiCad MCP server listening at %s\n", m_transport->Url() );
-    wxFprintf( stderr, "Bearer token: %s\n", options.token );
-    wxFprintf( stderr, "Connect Claude Code with:\n  %s\n", command );
+    // Not wxFprintf: it writes wide characters, which the C library drops once anything has written
+    // plain ones to stderr, as a GTK warning does.
+    std::fprintf( stderr, "Agentic-KiCad MCP server listening at %s\n", m_transport->Url().c_str() );
+    std::fprintf( stderr, "Bearer token: %s\n", options.token.c_str() );
+    std::fprintf( stderr, "Connect Claude Code with:\n  %s\n", command.utf8_string().c_str() );
 
     m_url = m_transport->Url();
     m_status->SetText( wxString::Format( _( "Listening at %s" ), m_url ) );
