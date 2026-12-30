@@ -108,6 +108,47 @@ namespace
     };
 
 
+    /// For its lifetime, the 3D models and bodies of the footprints with these references are hidden.
+    class HIDDEN_MODELS
+    {
+    public:
+        HIDDEN_MODELS( BOARD& aBoard, const std::set<std::string>& aReferences )
+        {
+            for( FOOTPRINT* fp : aBoard.Footprints() )
+            {
+                if( !aReferences.contains( utf8( fp->GetReference() ) ) )
+                    continue;
+
+                for( FP_3DMODEL& model : fp->Models() )
+                    hide( model.m_Show );
+
+                if( fp->HasBody() )
+                    hide( fp->GetBody()->MutableExtruded()->m_show );
+            }
+        }
+
+        ~HIDDEN_MODELS()
+        {
+            for( bool* show : m_hidden )
+                *show = true;
+        }
+
+        HIDDEN_MODELS( const HIDDEN_MODELS& ) = delete;
+        HIDDEN_MODELS& operator=( const HIDDEN_MODELS& ) = delete;
+
+    private:
+        void hide( bool& aShow )
+        {
+            if( aShow )
+                m_hidden.push_back( &aShow );
+
+            aShow = false;
+        }
+
+        std::vector<bool*> m_hidden;
+    };
+
+
     /**
      * For its lifetime, footprints that name a missing .wrl model name the STEP model of the
      * same name instead, by the rule KiCad's 3D cache uses.  KiCad's libraries now hold only STEP
@@ -187,23 +228,43 @@ namespace
     };
 
 
-    /// Write the board and its components' 3D models as a STEP file, with kicad-cli's defaults.
-    JSON exportStep( BOARD& aBoard, const wxString& aFile, REPORTER& aReporter )
+    /// Write the board, and its components' 3D models if wanted, as a STEP file, with kicad-cli's defaults.
+    JSON exportStep( BOARD& aBoard, const wxString& aFile, bool aComponents, const std::set<std::string>& aExcluded,
+                     REPORTER& aReporter )
     {
-        const WRL_SUBSTITUTION substitution( aBoard );
-        STEP_REPORTER          reporter( aReporter );
-        EXPORTER_STEP          exporter( &aBoard, EXPORTER_STEP_PARAMS(), &reporter );
+        const HIDDEN_MODELS             hidden( aBoard, aExcluded );
+        std::optional<WRL_SUBSTITUTION> substitution;
+
+        if( aComponents )
+            substitution.emplace( aBoard );
+
+        EXPORTER_STEP_PARAMS params;
+        params.m_ExportComponents = aComponents;
+
+        STEP_REPORTER reporter( aReporter );
+        EXPORTER_STEP exporter( &aBoard, params, &reporter );
         exporter.m_outputFile = aFile;
         exporter.Export();
 
         if( !reporter.FileWritten() )
             throw TOOL_ERROR( "The STEP export failed; no file was written." );
 
+        JSON out{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) } };
+
+        if( !aComponents )
+        {
+            out["components"] = false;
+            return out;
+        }
+
         // KiCad says nothing about footprints that have no model to begin with.
         JSON withoutModel = JSON::array();
 
         for( FOOTPRINT* fp : aBoard.Footprints() )
         {
+            if( aExcluded.contains( utf8( fp->GetReference() ) ) )
+                continue;
+
             const bool hasModel = std::any_of( fp->Models().begin(), fp->Models().end(),
                                                []( const FP_3DMODEL& aModel )
                                                {
@@ -214,10 +275,12 @@ namespace
                 withoutModel.push_back( utf8( fp->GetReference() ) );
         }
 
-        JSON out{ { "complete", !reporter.HasMessageOfSeverity( RPT_SEVERITY_WARNING | RPT_SEVERITY_ERROR ) },
-                  { "withoutModel", withoutModel } };
+        out["withoutModel"] = withoutModel;
 
-        if( const std::set<std::string> names = substitution.Names(); !names.empty() )
+        if( !aExcluded.empty() )
+            out["excluded"] = aExcluded;
+
+        if( const std::set<std::string> names = substitution->Names(); !names.empty() )
             out["substituted"] = names;
 
         return out;
@@ -307,18 +370,18 @@ namespace
 
 #ifdef _WIN32
 
-JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, REPORTER& aReporter,
-                 TOOL_CONTEXT& aContext )
+JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, bool aComponents,
+                 const std::set<std::string>& aExcluded, REPORTER& aReporter, TOOL_CONTEXT& aContext )
 {
     // CHILD_PROCESS is for POSIX systems: here the export runs in the server, and cannot be stopped.
-    return exportStep( aBoard, wx( aFile.string() ), aReporter );
+    return exportStep( aBoard, wx( aFile.string() ), aComponents, aExcluded, aReporter );
 }
 
 #else
 
 
-JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, REPORTER& aReporter,
-                 TOOL_CONTEXT& aContext )
+JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, bool aComponents,
+                 const std::set<std::string>& aExcluded, REPORTER& aReporter, TOOL_CONTEXT& aContext )
 {
     const wxString program = PATHS::ResolveSiblingExecutable( wxS( "kicad-cli" ) );
 
@@ -345,7 +408,14 @@ JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, 
                                   { "board", board.string() },
                                   { "boardName", utf8( aBoard.GetFileName() ) },
                                   { "step", step.string() },
+                                  { "components", aComponents },
+                                  { "excluded", aExcluded },
                                   { "answer", answer.string() } };
+
+    const std::string advice =
+            aComponents ? " Each different 3D model takes memory, so fewer or simpler models "
+                          "help; excludeComponents leaves chosen components out, components: false all of them."
+                        : "";
 
     MEMORY_WATCH       memory( 0 );
     CHILD_PROCESS      worker( { utf8( program ), "mcp", "--step-worker", job.string() }, log );
@@ -369,8 +439,7 @@ JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, 
         {
             worker.Kill();
             throw TOOL_ERROR( "The STEP export was stopped before it filled the memory: " + memory.Text()
-                                      + "; no file was written. Each different 3D model takes memory, so fewer or "
-                                        "simpler models help.",
+                                      + "; no file was written." + advice,
                               JSON{ { "memoryFull", true } } );
         }
     }
@@ -383,7 +452,8 @@ JSON ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const fs::path& aFile, 
         if( *result == -SIGKILL )
         {
             throw TOOL_ERROR( "The system ended the STEP export, most likely because the memory was full; no file was "
-                              "written.",
+                              "written."
+                                      + advice,
                               JSON{ { "memoryFull", true } } );
         }
 
@@ -443,7 +513,8 @@ void RunStepWorker( const std::string& aJob )
             throw TOOL_ERROR( "The board could not be loaded for the STEP export." );
 
         board->SetFileName( wx( job["boardName"] ) );
-        answer["result"] = exportStep( *board, wx( job["step"] ), reporter );
+        answer["result"] = exportStep( *board, wx( job["step"] ), job["components"].get<bool>(),
+                                       job["excluded"].get<std::set<std::string>>(), reporter );
         std::ignore = board.release();
         answer["messages"] = reporter.m_messages;
         std::ofstream out( job["answer"].get<std::string>() );

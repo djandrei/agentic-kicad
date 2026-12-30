@@ -353,6 +353,32 @@ namespace
         return out;
     }
 
+
+    /// The references on the board that pcb_export's excludeComponents names.
+    std::set<std::string> excludedComponents( const BOARD& aBoard, const JSON& aArgs )
+    {
+        std::set<std::string> excluded;
+
+        for( const std::string& pattern : aArgs.value( "excludeComponents", std::vector<std::string>() ) )
+        {
+            bool found = false;
+
+            for( const FOOTPRINT* fp : aBoard.Footprints() )
+            {
+                if( fp->GetReference().Matches( wx( pattern ) ) )
+                {
+                    excluded.insert( utf8( fp->GetReference() ) );
+                    found = true;
+                }
+            }
+
+            if( !found )
+                throw TOOL_ERROR( "excludeComponents: no component on the board matches " + pattern + "." );
+        }
+
+        return excluded;
+    }
+
 } // namespace
 
 
@@ -674,10 +700,12 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
               "The step board body leaves out the outer copper and solder mask, so it is thinner than the board (1.51 "
               "mm for a usual 1.6 mm one), and components sit an outer copper thickness (usually 0.035 mm) off it: "
               "for a close fit take the thickness from the stackup. "
-              "step takes seconds for most boards and minutes for one with hundreds of different models or thousands "
-              "of "
-              "holes; it stops at timeoutSeconds or a cancel, or before it fills the memory (memoryFull), and then "
-              "leaves an earlier file as it was.",
+              "components: false exports the board alone (outline, cutouts, holes) without loading any 3D model; the "
+              "result then has components: false and no withoutModel or substituted. excludeComponents leaves out "
+              "only the models of those components, listed in excluded. "
+              "step takes seconds for most boards and minutes for one with many different or heavy models or "
+              "thousands of holes; it stops at timeoutSeconds or a cancel, or before it fills the memory (memoryFull: "
+              "try excludeComponents or components: false), and then leaves an earlier file as it was.",
               "pcb",
               pcbSchema(
                       { { "format",
@@ -688,6 +716,14 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                             { "description", "Project-relative folder; for position, ipcd356 and step also the file, "
                                              "e.g. fab/board-pos.csv." } } },
                         { "layers", { { "type", "array" }, { "items", { { "type", "string" } } } } },
+                        { "components",
+                          { { "type", "boolean" },
+                            { "description", "For step: include the components' 3D models; default true." } } },
+                        { "excludeComponents",
+                          { { "type", "array" },
+                            { "items", { { "type", "string" } } },
+                            { "description", "For step: references of components to leave out; * and ? are "
+                                             "wildcards, e.g. [\"J1\", \"H*\"]." } } },
                         { "timeoutSeconds",
                           { { "type", "number" },
                             { "minimum", 0 },
@@ -703,11 +739,21 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                   if( format == "step" && aArgs.contains( "layers" ) )
                       throw TOOL_ERROR( "step takes no layers: it is the 3D board with its components." );
 
-                  if( format != "step" && aArgs.contains( "timeoutSeconds" ) )
-                      throw TOOL_ERROR( "timeoutSeconds is only for step." );
+                  for( const char* name : { "components", "excludeComponents", "timeoutSeconds" } )
+                  {
+                      if( format != "step" && aArgs.contains( name ) )
+                          throw TOOL_ERROR( std::string( name ) + " is only for step." );
+                  }
 
                   if( aArgs.contains( "timeoutSeconds" ) )
                       aContext.SetTimeout( aArgs["timeoutSeconds"] );
+
+                  const bool                  components = aArgs.value( "components", true );
+                  const std::set<std::string> excluded = excludedComponents( board, aArgs );
+
+                  if( !components && aArgs.contains( "excludeComponents" ) )
+                      throw TOOL_ERROR(
+                              "components: false already leaves all components out; drop excludeComponents." );
 
                   // The formats that write one file, by its default name.
                   std::string file = format == "position"  ? project->Name() + "-pos.csv"
@@ -796,7 +842,7 @@ void RegisterPcbCheckTools( AGENT_SERVICES& aServices )
                   }
                   else if( format == "step" )
                   {
-                      result = ExportStep( board, *project, path, reporter, aContext );
+                      result = ExportStep( board, *project, path, components, excluded, reporter, aContext );
                       files.push_back( wx( path.string() ) );
                   }
                   else

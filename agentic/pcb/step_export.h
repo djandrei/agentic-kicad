@@ -24,6 +24,7 @@
 #include <agentic/protocol/registry.h>
 
 #include <filesystem>
+#include <set>
 #include <string>
 
 class BOARD;
@@ -34,17 +35,19 @@ namespace AGENTIC
 class AGENT_PROJECT;
 
 /**
- * Write the board and its components' 3D models to \a aFile, with kicad-cli's defaults.
+ * Write the board to \a aFile, with kicad-cli's defaults, and its components' 3D models when
+ * \a aComponents is set; without it no model is loaded.  Neither are those of the components whose
+ * reference is in \a aExcluded.
  *
  * KiCad's exporter cannot be interrupted and keeps much of the memory it takes, so it runs in a
  * kicad-cli of its own (RunStepWorker()), on a copy of the board as it is now.  \a aFile changes only
  * when the export succeeds.
  *
- * @return complete, withoutModel and substituted, as pcb_export describes them.
+ * @return complete, withoutModel and substituted, or complete and components, as pcb_export describes them.
  * @throws TOOL_ERROR also when cancelled, timed out or out of memory.
  */
-nlohmann::json ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const std::filesystem::path& aFile,
-                           REPORTER& aReporter, TOOL_CONTEXT& aContext );
+nlohmann::json ExportStep( BOARD& aBoard, AGENT_PROJECT& aProject, const std::filesystem::path& aFile, bool aComponents,
+                           const std::set<std::string>& aExcluded, REPORTER& aReporter, TOOL_CONTEXT& aContext );
 
 /// The kicad-cli side of ExportStep(): does what \a aJob, the file it wrote, says.  Ends the process.
 [[noreturn]] void RunStepWorker( const std::string& aJob );
