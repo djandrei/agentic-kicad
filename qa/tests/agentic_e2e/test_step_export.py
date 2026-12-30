@@ -102,10 +102,11 @@ def slow( isolated_env, tmp_path ):
 
 
 def check_nothing_left( client, project, temp ):
+    # Answered once the export has ended: the process is gone a moment before its folder.
+    assert ok( client, "pcb_query", { "type": "footprint" } )["total"] == 1
     assert workers( temp ) == [] and list( temp.glob( "agentic-step-*" ) ) == []
     assert ( project / "output" / "slow.step" ).read_text() == "an earlier export"
     assert os.listdir( project / "output" ) == [ "slow.step" ]
-    assert ok( client, "pcb_query", { "type": "footprint" } )["total"] == 1
 
 
 @pytest.mark.parametrize( "components", [ True, False ] )
